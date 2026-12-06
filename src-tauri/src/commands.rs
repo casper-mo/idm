@@ -2,6 +2,7 @@
 //! database, return fast. All long work happens in the scheduler.
 
 use crate::cookies;
+use crate::engine::{self, EngineUpdate};
 use crate::db::{self, CookieInfo, NewBatch};
 use crate::model::{Job, NewJob, Settings};
 use crate::scheduler::Scheduler;
@@ -186,14 +187,17 @@ pub struct EngineStatus {
     pub ytdlp_version: Option<String>,
     pub ffmpeg_version: Option<String>,
     pub bin_dir: String,
+    pub ytdlp_path: Option<String>,
+    pub self_updating: bool,
 }
 
 #[tauri::command]
 pub async fn engine_status() -> Result<EngineStatus, String> {
     let bin_dir = ytdlp::bin_dir().map_err(err)?;
-    let ytdlp_version = match ytdlp::ytdlp_path() {
-        Ok(p) => process::output_of(&p, &["--version"]).await.map(|s| s.trim().to_string()),
-        Err(_) => None,
+    let ytdlp = ytdlp::ytdlp_path().ok();
+    let ytdlp_version = match &ytdlp {
+        Some(p) => process::output_of(p, &["--version"]).await.map(|s| s.trim().to_string()),
+        None => None,
     };
     let ffmpeg_version = match ytdlp::ffmpeg_path() {
         Ok(p) => process::output_of(&p, &["-version"]).await.and_then(|s| {
@@ -202,7 +206,23 @@ pub async fn engine_status() -> Result<EngineStatus, String> {
         }),
         Err(_) => None,
     };
-    Ok(EngineStatus { ytdlp_version, ffmpeg_version, bin_dir: bin_dir.display().to_string() })
+    Ok(EngineStatus {
+        ytdlp_version,
+        ffmpeg_version,
+        bin_dir: bin_dir.display().to_string(),
+        self_updating: ytdlp.as_deref().is_some_and(ytdlp::is_engine_copy),
+        ytdlp_path: ytdlp.map(|p| p.display().to_string()),
+    })
+}
+
+/// Updates yt-dlp now (Settings button, or after an "extractor outdated" error).
+#[tauri::command]
+pub async fn update_engine(app: AppHandle, sched: Sched<'_>) -> Result<EngineUpdate, String> {
+    let result = engine::update(&app).await;
+    let mut s = sched.settings();
+    s.engine_last_check = Some(crate::model::now_ms());
+    db::save_settings(&sched.db(), &s).map_err(err)?;
+    Ok(result)
 }
 
 #[tauri::command]

@@ -59,7 +59,8 @@
     "cancel": "Cancel",
     "remove": "Remove",
     "left": "{{time}} left",
-    "alreadyDownloaded": "Already downloaded"
+    "alreadyDownloaded": "Already downloaded",
+    "updateEngine": "Update engine"
   },
   "errors": {
     "login_required": "This link needs a login. Import cookies for this site in Settings → Accounts, then retry.",
@@ -106,6 +107,20 @@
   "engine": {
     "checking": "Checking engine…",
     "versions": "yt-dlp {{ytdlp}} · ffmpeg {{ffmpeg}}",
-    "missing": "yt-dlp not found in {{dir}}. Run: npm run fetch-binaries"
+    "missing": "yt-dlp not found in {{dir}}. Run: npm run fetch-binaries",
+    "title": "Download engine",
+    "auto": "Update yt-dlp automatically (checked once a day)",
+    "updateNow": "Update now",
+    "checkingUpdate": "Checking for updates…",
+    "updated": "Updated to {{version}}",
+    "upToDate": "Up to date ({{version}})",
+    "failed": "Update failed: {{message}}",
+    "location": "Location"
+  },
+  "appUpdate": {
+    "available": "IDM {{version}} is available.",
+    "install": "Install and restart",
+    "installing": "Installing…",
+    "later": "Later"
   }
 }

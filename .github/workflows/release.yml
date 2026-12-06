@@ -1,0 +1,53 @@
+# Builds the Windows installer and publishes a GitHub Release when you push
+# a version tag:   git tag v0.2.0 && git push origin v0.2.0
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           contents of the private key file
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+# See README → "Releases and auto-update".
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Download yt-dlp and ffmpeg sidecars
+        shell: pwsh
+        run: ./scripts/fetch-binaries.ps1
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: IDM ${{ github.ref_name }}
+          releaseBody: See the commits for what changed.
+          releaseDraft: false
+          prerelease: false
+          # Adds the signed updater artifacts + latest.json the app checks.
+          args: --config src-tauri/tauri.release.conf.json

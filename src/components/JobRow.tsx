@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api, type Job } from "@/lib/api";
 import { cn, formatBytes, formatEta } from "@/lib/utils";
 import type { Live } from "@/stores/jobs";
+import { useEngine } from "@/stores/engine";
 import { card } from "@/components/ui";
 
 const btn = "rounded-md px-2 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800";
@@ -10,6 +11,7 @@ const btn = "rounded-md px-2 py-1 text-xs font-medium hover:bg-neutral-100 dark:
 export function JobRow({ job, live }: { job: Job; live?: Live }) {
   const { t } = useTranslation();
   const [actionError, setActionError] = useState<string | null>(null);
+  const updateEngine = useEngine((s) => s.update);
   const run = (p: Promise<void>) => {
     setActionError(null);
     p.catch((e) => setActionError(String(e)));
@@ -120,6 +122,21 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
       {job.status === "failed" && (
         <div className="mt-2 text-sm text-red-700 dark:text-red-300">
           <p>{t(`errors.${job.errorCode ?? "unknown"}`)}</p>
+          {job.errorCode === "extractor_outdated" && (
+            <button
+              className="mt-1 text-xs font-medium text-blue-600 hover:underline"
+              onClick={() =>
+                run(
+                  updateEngine().then(async (u) => {
+                    if (u.state === "failed") throw new Error(u.message ?? "update failed");
+                    await api.retryJob(job.id);
+                  }),
+                )
+              }
+            >
+              {t("job.updateEngine")}
+            </button>
+          )}
           {job.errorDetail && (
             <p className="mt-1 break-words text-xs text-neutral-500" dir="ltr">
               {job.errorDetail}

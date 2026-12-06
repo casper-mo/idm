@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type EngineStatus } from "@/lib/api";
+import { api } from "@/lib/api";
 import { applyLanguage } from "@/i18n";
 import { useJobs } from "@/stores/jobs";
 import { useSettings } from "@/stores/settings";
+import { useEngine } from "@/stores/engine";
+import { AppUpdateBanner } from "@/components/AppUpdateBanner";
+import { EngineSettings } from "@/components/EngineSettings";
 import { AddBar } from "@/components/AddBar";
 import { ClipboardBanner } from "@/components/ClipboardBanner";
 import { QueueTab } from "@/components/QueueTab";
@@ -17,18 +20,23 @@ export default function App() {
   const { t } = useTranslation();
   const { load, upsert, remove, applyProgress, jobs } = useJobs();
   const { settings, load: loadSettings } = useSettings();
-  const [engine, setEngine] = useState<EngineStatus | null>(null);
+  const { status: engine, refresh: refreshEngine, setLastUpdate } = useEngine();
   const [tab, setTab] = useState<Tab>("queue");
 
   useEffect(() => {
-    const subs = [api.onJob(upsert), api.onJobRemoved(remove), api.onProgress(applyProgress)];
+    const subs = [
+      api.onJob(upsert),
+      api.onJobRemoved(remove),
+      api.onProgress(applyProgress),
+      api.onEngineUpdate(setLastUpdate),
+    ];
     load();
     loadSettings();
-    api.engineStatus().then(setEngine).catch(() => {});
+    refreshEngine().catch(() => {});
     return () => {
       subs.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, [load, loadSettings, upsert, remove, applyProgress]);
+  }, [load, loadSettings, upsert, remove, applyProgress, refreshEngine, setLastUpdate]);
 
   useEffect(() => {
     if (settings) applyLanguage(settings.language);
@@ -51,6 +59,7 @@ export default function App() {
           </h1>
         </div>
         <AddBar />
+        <AppUpdateBanner />
         <ClipboardBanner />
         <nav className="-mb-px flex gap-1" role="tablist">
           {tabs.map((x) => (
@@ -78,7 +87,7 @@ export default function App() {
       <main className="flex-1 overflow-y-auto px-6 py-4">
         {tab === "queue" && <QueueTab />}
         {tab === "history" && <HistoryTab />}
-        {tab === "settings" && <SettingsTab />}
+        {tab === "settings" && <SettingsTab engineSection={<EngineSettings />} />}
       </main>
 
       <footer

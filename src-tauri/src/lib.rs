@@ -1,6 +1,7 @@
 mod commands;
 mod cookies;
 mod db;
+mod engine;
 mod model;
 mod notify;
 mod scheduler;
@@ -19,6 +20,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
@@ -28,9 +31,29 @@ pub fn run() {
             // back paused; the user resumes it with one click.
             db::bulk_status(&conn, &[Status::Downloading, Status::Merging, Status::Queued], Status::Paused)?;
 
+            ytdlp::set_engine_dir(engine::engine_dir(&dir));
             let sched = Scheduler::new(app.handle().clone(), dir.clone(), conn);
             app.manage(sched.clone());
-            tauri::async_runtime::spawn(sched.run());
+            tauri::async_runtime::spawn(sched.clone().run());
+
+            // Seed the updatable yt-dlp copy, then check for a new version at
+            // most once a day (if enabled).
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = engine::ensure_copy(&dir).await {
+                    eprintln!("[idm] engine copy: {e}");
+                    return;
+                }
+                let mut settings = sched.settings();
+                let day = 24 * 60 * 60 * 1000;
+                let due = settings.engine_last_check.is_none_or(|t| model::now_ms() - t > day);
+                if settings.auto_update_engine && due {
+                    engine::update(&handle).await;
+                    settings = sched.settings();
+                    settings.engine_last_check = Some(model::now_ms());
+                    let _ = db::save_settings(&sched.db(), &settings);
+                }
+            });
 
             tray::create(app.handle())?;
             Ok(())
@@ -65,6 +88,7 @@ pub fn run() {
             commands::open_file,
             commands::reveal_in_folder,
             commands::engine_status,
+            commands::update_engine,
             commands::import_cookies,
             commands::list_cookies,
             commands::remove_cookies,

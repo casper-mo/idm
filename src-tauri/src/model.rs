@@ -150,6 +150,9 @@ pub struct Settings {
     pub auto_update_engine: bool,
     #[serde(default)]
     pub firefox_cookies: bool,
+    /// When yt-dlp was last checked for updates (ms since epoch).
+    #[serde(default)]
+    pub engine_last_check: Option<i64>,
 }
 
 impl Default for Settings {

@@ -63,7 +63,8 @@
     "cancel": "إلغاء",
     "remove": "إزالة",
     "left": "متبقٍ {{time}}",
-    "alreadyDownloaded": "تم تنزيله من قبل"
+    "alreadyDownloaded": "تم تنزيله من قبل",
+    "updateEngine": "تحديث المحرك"
   },
   "errors": {
     "login_required": "هذا الرابط يحتاج إلى تسجيل الدخول. استورد ملف الكوكيز لهذا الموقع من الإعدادات ← الحسابات، ثم أعد المحاولة.",
@@ -110,6 +111,20 @@
   "engine": {
     "checking": "جارٍ فحص المحرك…",
     "versions": "yt-dlp {{ytdlp}} · ffmpeg {{ffmpeg}}",
-    "missing": "لم يُعثر على yt-dlp في {{dir}}. شغّل: npm run fetch-binaries"
+    "missing": "لم يُعثر على yt-dlp في {{dir}}. شغّل: npm run fetch-binaries",
+    "title": "محرك التنزيل",
+    "auto": "حدّث yt-dlp تلقائيًا (مرة يوميًا)",
+    "updateNow": "حدّث الآن",
+    "checkingUpdate": "جارٍ البحث عن تحديثات…",
+    "updated": "تم التحديث إلى {{version}}",
+    "upToDate": "محدّث ({{version}})",
+    "failed": "فشل التحديث: {{message}}",
+    "location": "المسار"
+  },
+  "appUpdate": {
+    "available": "الإصدار {{version}} من IDM متاح.",
+    "install": "ثبّت وأعد التشغيل",
+    "installing": "جارٍ التثبيت…",
+    "later": "لاحقًا"
   }
 }

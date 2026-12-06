@@ -1,0 +1,39 @@
+# Type-check + build the UI and run the Rust tests on every push and PR.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm run build
+
+      # tauri-build only checks that the sidecars exist; empty files are enough for tests.
+      - name: Placeholder sidecars
+        shell: pwsh
+        run: |
+          foreach ($b in "yt-dlp", "ffmpeg", "ffprobe") {
+            New-Item -ItemType File -Force "src-tauri/binaries/$b-x86_64-pc-windows-msvc.exe" | Out-Null
+          }
+
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test

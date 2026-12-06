@@ -116,6 +116,7 @@ export interface Settings {
   minimizeToTray: boolean;
   autoUpdateEngine: boolean;
   firefoxCookies: boolean;
+  engineLastCheck: number | null;
 }
 
 export type Platform = "youtube" | "facebook" | "instagram" | "tiktok";
@@ -129,6 +130,14 @@ export interface EngineStatus {
   ytdlpVersion: string | null;
   ffmpegVersion: string | null;
   binDir: string;
+  ytdlpPath: string | null;
+  selfUpdating: boolean;
+}
+
+export interface EngineUpdate {
+  state: "checking" | "updated" | "up_to_date" | "failed";
+  version: string | null;
+  message: string | null;
 }
 
 export const api = {
@@ -148,6 +157,9 @@ export const api = {
   openFile: (id: string) => invoke<void>("open_file", { id }),
   revealInFolder: (id: string) => invoke<void>("reveal_in_folder", { id }),
   engineStatus: () => invoke<EngineStatus>("engine_status"),
+  updateEngine: () => invoke<EngineUpdate>("update_engine"),
+  onEngineUpdate: (cb: (e: EngineUpdate) => void): Promise<UnlistenFn> =>
+    listen<EngineUpdate>("engine:update", (e) => cb(e.payload)),
   importCookies: (platform: Platform, filePath: string) =>
     invoke<CookieInfo[]>("import_cookies", { platform, filePath }),
   listCookies: () => invoke<CookieInfo[]>("list_cookies"),
