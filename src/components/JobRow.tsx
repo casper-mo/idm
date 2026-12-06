@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { api, PRESETS, type ErrorCode } from "@/lib/api";
+import { api, PRESETS, type ErrorCode, type Job } from "@/lib/api";
 import { cn, formatBytes, formatEta } from "@/lib/utils";
-import type { Job } from "@/stores/jobs";
+import type { Live } from "@/stores/jobs";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
   login_required: "This link needs a login. Cookie import arrives in a later version.",
@@ -13,22 +13,30 @@ const ERROR_TEXT: Record<ErrorCode, string> = {
 };
 
 const STATUS_TEXT: Record<Job["status"], string> = {
-  starting: "Starting…",
+  queued: "Waiting",
   downloading: "Downloading",
   merging: "Merging video and audio…",
   done: "Done",
   failed: "Failed",
+  paused: "Paused",
+  canceled: "Canceled",
 };
 
-export function JobRow({ job }: { job: Job }) {
-  const pct = Math.round((job.fraction ?? 0) * 100);
-  const preset = PRESETS.find((p) => p.value === job.preset)?.label;
+const btn = "rounded-md px-2 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800";
+
+export function JobRow({ job, live }: { job: Job; live?: Live }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const run = (p: Promise<void>) => {
     setActionError(null);
     p.catch((e) => setActionError(String(e)));
   };
-  const active = job.status === "starting" || job.status === "downloading" || job.status === "merging";
+
+  const fraction = live?.fraction ?? job.progress;
+  const pct = Math.round(fraction * 100);
+  const preset = PRESETS.find((p) => p.value === job.preset)?.label;
+  const active = job.status === "downloading" || job.status === "merging";
+  const showBar = active || job.status === "paused" || job.status === "queued";
+  const size = live?.totalBytes ?? job.bytesTotal;
 
   return (
     <li className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
@@ -39,38 +47,65 @@ export function JobRow({ job }: { job: Job }) {
           </p>
           <p className="mt-0.5 text-xs text-neutral-500">
             {STATUS_TEXT[job.status]} · {preset}
-            {job.status === "downloading" && job.totalBytes ? ` · ${formatBytes(job.totalBytes)}` : ""}
+            {size ? ` · ${formatBytes(size)}` : ""}
           </p>
         </div>
-        {job.status === "done" && job.filePath && (
-          <div className="flex shrink-0 gap-2 text-sm">
-            <button className="text-blue-600 hover:underline" onClick={() => run(api.openFile(job.filePath!))}>
-              Open
+        <div className="flex shrink-0 gap-1 text-blue-600 dark:text-blue-400">
+          {active && (
+            <button className={btn} onClick={() => run(api.pauseJob(job.id))}>
+              Pause
             </button>
-            <button className="text-blue-600 hover:underline" onClick={() => run(api.revealInFolder(job.filePath!))}>
-              Show in folder
+          )}
+          {job.status === "paused" && (
+            <button className={btn} onClick={() => run(api.resumeJob(job.id))}>
+              Resume
             </button>
-          </div>
-        )}
+          )}
+          {(job.status === "failed" || job.status === "canceled") && (
+            <button className={btn} onClick={() => run(api.retryJob(job.id))}>
+              Retry
+            </button>
+          )}
+          {job.status === "done" && job.filePath && (
+            <>
+              <button className={btn} onClick={() => run(api.openFile(job.id))}>
+                Open
+              </button>
+              <button className={btn} onClick={() => run(api.revealInFolder(job.id))}>
+                Show in folder
+              </button>
+            </>
+          )}
+          {(active || job.status === "queued" || job.status === "paused") && (
+            <button className={cn(btn, "text-neutral-500")} onClick={() => run(api.cancelJob(job.id))}>
+              Cancel
+            </button>
+          )}
+          {(job.status === "failed" || job.status === "canceled" || job.status === "done") && (
+            <button className={cn(btn, "text-neutral-500")} onClick={() => run(api.removeJob(job.id))}>
+              Remove
+            </button>
+          )}
+        </div>
       </div>
 
-      {active && (
+      {showBar && (
         <div className="mt-3">
           <div className="h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
             <div
               className={cn(
-                "h-full rounded-full bg-blue-600 transition-[width] duration-200",
+                "h-full rounded-full transition-[width] duration-200",
+                active ? "bg-blue-600" : "bg-neutral-400",
                 job.status === "merging" && "animate-pulse",
-                job.fraction == null && "w-1/3 animate-pulse",
               )}
-              style={job.fraction != null ? { width: `${pct}%` } : undefined}
+              style={{ width: `${pct}%` }}
             />
           </div>
           {job.status === "downloading" && (
             <p className="mt-1 flex justify-between text-xs text-neutral-500 tabular-nums">
-              <span>{job.fraction != null ? `${pct}%` : ""}</span>
+              <span>{pct}%</span>
               <span>
-                {job.speedBps ? `${formatBytes(job.speedBps)}/s` : ""} {formatEta(job.etaS)}
+                {live?.speedBps ? `${formatBytes(live.speedBps)}/s` : ""} {formatEta(live?.etaS)}
               </span>
             </p>
           )}

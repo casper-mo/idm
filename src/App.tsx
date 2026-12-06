@@ -1,22 +1,28 @@
 import { useEffect, useState } from "react";
 import { api, type EngineStatus } from "@/lib/api";
-import { useJobs } from "@/stores/jobs";
-import { AddBar } from "@/components/AddBar";
+import { sortedJobs, useJobs } from "@/stores/jobs";
+import { useSettings } from "@/stores/settings";
+import { AddBar, field } from "@/components/AddBar";
 import { JobRow } from "@/components/JobRow";
 
 export default function App() {
-  const { jobs, applyProgress, applyStatus, clearFinished } = useJobs();
+  const { jobs, live, load, upsert, remove, applyProgress } = useJobs();
+  const { settings, load: loadSettings, update } = useSettings();
   const [engine, setEngine] = useState<EngineStatus | null>(null);
 
   useEffect(() => {
-    const subs = [api.onProgress(applyProgress), api.onStatus(applyStatus)];
+    const subs = [api.onJob(upsert), api.onJobRemoved(remove), api.onProgress(applyProgress)];
+    load();
+    loadSettings();
     api.engineStatus().then(setEngine).catch(() => {});
     return () => {
       subs.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, [applyProgress, applyStatus]);
+  }, [load, loadSettings, upsert, remove, applyProgress]);
 
-  const hasFinished = jobs.some((j) => j.status === "done" || j.status === "failed");
+  const list = sortedJobs(jobs);
+  const anyPaused = list.some((j) => j.status === "paused");
+  const anyRunning = list.some((j) => j.status === "downloading" || j.status === "queued");
 
   return (
     <div className="flex h-screen flex-col">
@@ -26,22 +32,41 @@ export default function App() {
       </header>
 
       <main className="flex-1 overflow-y-auto px-6 py-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-neutral-500">Downloads</h2>
-          {hasFinished && (
-            <button onClick={clearFinished} className="text-xs text-neutral-500 hover:underline">
-              Clear finished
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="flex-1 text-sm font-semibold text-neutral-500">Queue</h2>
+          {anyRunning && (
+            <button onClick={() => api.pauseAll()} className="text-xs text-blue-600 hover:underline">
+              Pause all
             </button>
           )}
+          {anyPaused && (
+            <button onClick={() => api.resumeAll()} className="text-xs text-blue-600 hover:underline">
+              Resume all
+            </button>
+          )}
+          {settings && (
+            <label className="flex items-center gap-1 text-xs text-neutral-500">
+              At once
+              <select
+                className={`${field} py-1`}
+                value={settings.maxConcurrent}
+                onChange={(e) => update({ maxConcurrent: Number(e.target.value) })}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        {jobs.length === 0 ? (
+        {list.length === 0 ? (
           <p className="mt-16 text-center text-sm text-neutral-500">
             Paste a link above to start a download.
           </p>
         ) : (
           <ul className="space-y-3">
-            {jobs.map((j) => (
-              <JobRow key={j.id} job={j} />
+            {list.map((j) => (
+              <JobRow key={j.id} job={j} live={live[j.id]} />
             ))}
           </ul>
         )}

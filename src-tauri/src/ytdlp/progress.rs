@@ -1,4 +1,4 @@
-use super::args::{FILE_PREFIX, PROGRESS_PREFIX, TITLE_PREFIX};
+use super::args::{FILE_PREFIX, FORMAT_PREFIX, PROGRESS_PREFIX, TITLE_PREFIX};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -11,12 +11,20 @@ pub struct Progress {
     pub total_bytes: Option<u64>,
     pub speed_bps: Option<f64>,
     pub eta_s: Option<u64>,
+    /// yt-dlp reported `"status": "finished"` for the current file.
+    #[serde(skip)]
+    pub finished: bool,
+    /// The `.part` file being written, for cleanup on cancel.
+    #[serde(skip)]
+    pub tmp_file: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Line {
     Progress(Progress),
     Title(String),
+    /// Video id and how many files will be downloaded (2 for video+audio).
+    Formats { video_id: String, parts: u32 },
     FinalPath(String),
     /// ffmpeg is merging video+audio, or converting audio.
     PostProcessing,
@@ -36,9 +44,10 @@ pub fn parse_line(raw: &str) -> Line {
         };
         let downloaded = num(&v, "downloaded_bytes");
         let total = num(&v, "total_bytes").or_else(|| num(&v, "total_bytes_estimate"));
+        let finished = v.get("status").and_then(Value::as_str) == Some("finished");
         let fraction = match (downloaded, total) {
+            _ if finished => Some(1.0),
             (Some(d), Some(t)) if t > 0.0 => Some((d / t).clamp(0.0, 1.0)),
-            _ if v.get("status").and_then(Value::as_str) == Some("finished") => Some(1.0),
             _ => None,
         };
         return Line::Progress(Progress {
@@ -47,10 +56,17 @@ pub fn parse_line(raw: &str) -> Line {
             total_bytes: total.map(|n| n as u64),
             speed_bps: num(&v, "speed"),
             eta_s: num(&v, "eta").map(|n| n as u64),
+            finished,
+            tmp_file: v.get("tmpfilename").and_then(Value::as_str).map(String::from),
         });
     }
     if let Some(title) = line.strip_prefix(TITLE_PREFIX) {
         return Line::Title(title.to_string());
+    }
+    if let Some(rest) = line.strip_prefix(FORMAT_PREFIX) {
+        let (id, fmt) = rest.split_once('|').unwrap_or((rest, ""));
+        let parts = fmt.matches('+').count() as u32 + 1;
+        return Line::Formats { video_id: id.to_string(), parts };
     }
     if let Some(path) = line.strip_prefix(FILE_PREFIX) {
         return Line::FinalPath(path.to_string());
@@ -87,6 +103,19 @@ mod tests {
         let Line::Progress(p) = parse_line(l) else { panic!() };
         assert_eq!(p.fraction, Some(0.25));
         assert_eq!(p.speed_bps, None);
+    }
+
+    #[test]
+    fn formats_line_counts_parts() {
+        assert_eq!(parse_line("IDMKabc|137+140"), Line::Formats { video_id: "abc".into(), parts: 2 });
+        assert_eq!(parse_line("IDMKxyz|18"), Line::Formats { video_id: "xyz".into(), parts: 1 });
+    }
+
+    #[test]
+    fn finished_status_is_full() {
+        let Line::Progress(p) = parse_line(r#"IDMP{"status": "finished", "downloaded_bytes": 10, "total_bytes": null}"#) else { panic!() };
+        assert!(p.finished);
+        assert_eq!(p.fraction, Some(1.0));
     }
 
     #[test]

@@ -2,55 +2,43 @@ import { useEffect, useState, type FormEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { videoDir } from "@tauri-apps/api/path";
 import { api, PRESETS, type Preset } from "@/lib/api";
-import { useJobs } from "@/stores/jobs";
+import { useSettings } from "@/stores/settings";
 
-const FOLDER_KEY = "idm.outputDir";
-const PRESET_KEY = "idm.preset";
-
-// Light per-machine conveniences only; M2 moves settings into SQLite.
-const load = (k: string) => {
-  try {
-    return localStorage.getItem(k);
-  } catch {
-    return null;
-  }
-};
-const save = (k: string, v: string) => {
-  try {
-    localStorage.setItem(k, v);
-  } catch {
-    /* storage unavailable: ignore */
-  }
-};
+export const field =
+  "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900";
 
 export function AddBar() {
-  const add = useJobs((s) => s.add);
+  const { settings, update } = useSettings();
   const [url, setUrl] = useState("");
-  const [folder, setFolder] = useState<string>(load(FOLDER_KEY) ?? "");
-  const [preset, setPreset] = useState<Preset>((load(PRESET_KEY) as Preset) ?? "best_compat");
+  const [preset, setPreset] = useState<Preset | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const folder = settings?.outputDir ?? "";
+  const activePreset = preset ?? settings?.defaultPreset ?? "best_compat";
+
+  // First run: default to the Windows Videos folder.
   useEffect(() => {
-    if (!folder) videoDir().then(setFolder).catch(() => {});
-  }, [folder]);
+    if (settings && !settings.outputDir) {
+      videoDir()
+        .then((dir) => update({ outputDir: dir }))
+        .catch(() => {});
+    }
+  }, [settings, update]);
 
   async function chooseFolder() {
     const picked = await open({ directory: true, defaultPath: folder || undefined });
-    if (typeof picked === "string") {
-      setFolder(picked);
-      save(FOLDER_KEY, picked);
-    }
+    if (typeof picked === "string") await update({ outputDir: picked });
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!url.trim()) return;
+    const link = url.trim();
+    if (!link) return;
     setBusy(true);
     try {
-      const id = await api.startDownload(url, folder, preset);
-      add({ id, url: url.trim(), preset });
+      await api.addBatch({ sourceUrl: link, outputDir: folder, preset: activePreset, entries: [{ url: link }] });
       setUrl("");
     } catch (err) {
       setError(String(err));
@@ -58,9 +46,6 @@ export function AddBar() {
       setBusy(false);
     }
   }
-
-  const field =
-    "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900";
 
   return (
     <form onSubmit={submit} className="space-y-3">
@@ -85,11 +70,9 @@ export function AddBar() {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <select
           className={field}
-          value={preset}
-          onChange={(e) => {
-            setPreset(e.target.value as Preset);
-            save(PRESET_KEY, e.target.value);
-          }}
+          value={activePreset}
+          onChange={(e) => setPreset(e.target.value as Preset)}
+          title="Quality for this download"
         >
           {PRESETS.map((p) => (
             <option key={p.value} value={p.value}>

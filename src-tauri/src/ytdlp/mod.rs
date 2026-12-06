@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod errors;
+pub mod process;
 pub mod progress;
 
 use std::path::PathBuf;

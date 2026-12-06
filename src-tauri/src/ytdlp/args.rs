@@ -7,6 +7,8 @@ pub const PROGRESS_PREFIX: &str = "IDMP";
 pub const TITLE_PREFIX: &str = "IDMT";
 /// Prefix on the line that carries the final file path.
 pub const FILE_PREFIX: &str = "IDMF";
+/// Prefix on the line that carries "<video id>|<format id>" (e.g. "abc|137+140").
+pub const FORMAT_PREFIX: &str = "IDMK";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,6 +82,8 @@ pub fn download_args(req: &DownloadRequest) -> Vec<String> {
         format!("download:{PROGRESS_PREFIX}%(progress)j"),
         "--print".into(),
         format!("before_dl:{TITLE_PREFIX}%(title)s"),
+        "--print".into(),
+        format!("before_dl:{FORMAT_PREFIX}%(id)s|%(format_id)s"),
         "--print".into(),
         format!("after_move:{FILE_PREFIX}%(filepath)s"),
         "-P".into(),
