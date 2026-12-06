@@ -22,7 +22,7 @@ export function formatEta(s: number | null | undefined): string {
   if (s == null) return "";
   const m = Math.floor(s / 60);
   const sec = s % 60;
-  return m > 0 ? `${m}m ${sec}s left` : `${sec}s left`;
+  return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
 }
 
 export function formatDuration(s: number | null | undefined): string {

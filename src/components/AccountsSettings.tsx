@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type CookieInfo, type Platform } from "@/lib/api";
 import { useSettings } from "@/stores/settings";
+import { errorBox, linkBtn } from "@/components/ui";
 
 const PLATFORMS: { id: Platform; name: string }[] = [
   { id: "instagram", name: "Instagram" },
@@ -12,6 +14,7 @@ const PLATFORMS: { id: Platform; name: string }[] = [
 
 /** Cookie import per site, for links that need a login (mostly Instagram/Facebook). */
 export function AccountsSettings() {
+  const { t, i18n } = useTranslation();
   const { settings, update } = useSettings();
   const [cookies, setCookies] = useState<CookieInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,13 +50,8 @@ export function AccountsSettings() {
   return (
     <section className="space-y-4">
       <div>
-        <h3 className="font-semibold">Accounts</h3>
-        <p className="mt-1 text-sm text-neutral-500">
-          Some Instagram and Facebook videos only download when you're logged in. Export a{" "}
-          <span className="font-medium">cookies.txt</span> file from your browser (for example with the "Get
-          cookies.txt LOCALLY" extension) and import it here. It stays on this PC. Using a secondary account is
-          safer.
-        </p>
+        <h3 className="font-semibold">{t("accounts.title")}</h3>
+        <p className="mt-1 text-sm text-neutral-500">{t("accounts.intro")}</p>
       </div>
 
       <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
@@ -63,14 +61,16 @@ export function AccountsSettings() {
             <li key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <span className="w-24 font-medium">{p.name}</span>
               <span className="flex-1 text-neutral-500">
-                {c ? `Cookies imported ${new Date(c.importedAt).toLocaleDateString()}` : "Not logged in"}
+                {c
+                  ? t("accounts.imported", { date: new Date(c.importedAt).toLocaleDateString(i18n.language) })
+                  : t("accounts.notLoggedIn")}
               </span>
-              <button className="text-blue-600 hover:underline" onClick={() => importFor(p.id)}>
-                {c ? "Replace…" : "Import cookies…"}
+              <button className={linkBtn} onClick={() => importFor(p.id)}>
+                {c ? t("accounts.replace") : t("accounts.import")}
               </button>
               {c && (
                 <button className="text-neutral-500 hover:underline" onClick={() => removeFor(p.id)}>
-                  Remove
+                  {t("accounts.remove")}
                 </button>
               )}
             </li>
@@ -87,19 +87,13 @@ export function AccountsSettings() {
             onChange={(e) => update({ firefoxCookies: e.target.checked })}
           />
           <span>
-            Use my Firefox login for Facebook, Instagram and TikTok
-            <span className="block text-xs text-neutral-500">
-              Reads cookies from Firefox when no file is imported. Chrome and Edge block this on Windows.
-            </span>
+            {t("accounts.firefox")}
+            <span className="block text-xs text-neutral-500">{t("accounts.firefoxHint")}</span>
           </span>
         </label>
       )}
 
-      {error && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {error && <p className={errorBox}>{error}</p>}
     </section>
   );
 }

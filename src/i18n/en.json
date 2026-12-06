@@ -1,0 +1,111 @@
+{
+  "app": {
+    "queue": "Queue",
+    "history": "History",
+    "settings": "Settings"
+  },
+  "add": {
+    "placeholder": "Paste a YouTube video or playlist, Facebook, Instagram or TikTok link",
+    "fetch": "Fetch",
+    "reading": "Reading…",
+    "chooseFolder": "Choose folder…",
+    "noFolder": "No folder selected",
+    "presetTitle": "Quality for this download",
+    "makeDefault": "Make default"
+  },
+  "presets": {
+    "best_compat": "Best (compatible MP4)",
+    "max": "Max quality (4K, MKV)",
+    "p1080": "1080p",
+    "p720": "720p",
+    "p480": "480p",
+    "audio_mp3": "Audio only (MP3)"
+  },
+  "preview": {
+    "playlist": "Playlist",
+    "video": "Video",
+    "videos_one": "{{count}} video",
+    "videos_other": "{{count}} videos",
+    "alreadyCount": "{{count}} already downloaded",
+    "all": "All",
+    "none": "None",
+    "cancel": "Cancel",
+    "download": "Download",
+    "downloadN": "Download {{count}}",
+    "already": "Already downloaded"
+  },
+  "queue": {
+    "empty": "Paste a link above to start a download.",
+    "pauseAll": "Pause all",
+    "resumeAll": "Resume all",
+    "atOnce": "At once",
+    "clearFinished": "Clear finished"
+  },
+  "status": {
+    "queued": "Waiting",
+    "downloading": "Downloading",
+    "merging": "Merging video and audio…",
+    "done": "Done",
+    "failed": "Failed",
+    "paused": "Paused",
+    "canceled": "Canceled"
+  },
+  "job": {
+    "pause": "Pause",
+    "resume": "Resume",
+    "retry": "Retry",
+    "open": "Open",
+    "showInFolder": "Show in folder",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "left": "{{time}} left",
+    "alreadyDownloaded": "Already downloaded"
+  },
+  "errors": {
+    "login_required": "This link needs a login. Import cookies for this site in Settings → Accounts, then retry.",
+    "unavailable": "The video is private, removed or not available.",
+    "extractor_outdated": "The site changed. Update the download engine in Settings, then retry.",
+    "network": "Network problem. Check your connection and try again.",
+    "disk": "Couldn't write to the folder (full disk or no permission).",
+    "unknown": "Download failed."
+  },
+  "history": {
+    "empty": "Finished downloads appear here.",
+    "clear": "Clear history",
+    "confirmClear": "Clear the list? Files on disk are not deleted.",
+    "search": "Search"
+  },
+  "clipboard": {
+    "found": "Download the link you copied?",
+    "use": "Use it",
+    "dismiss": "Dismiss"
+  },
+  "settings": {
+    "general": "General",
+    "language": "Language",
+    "folder": "Download folder",
+    "defaultPreset": "Default quality",
+    "concurrency": "Downloads at once",
+    "behavior": "Behavior",
+    "notifications": "Notify me when a download or playlist finishes",
+    "clipboard": "Offer to download links I copy",
+    "tray": "Keep downloading in the tray when I close the window",
+    "trayHint": "Right-click the tray icon and choose Quit to exit."
+  },
+  "accounts": {
+    "title": "Accounts",
+    "intro": "Some Instagram and Facebook videos only download when you're logged in. Export a cookies.txt file from your browser (for example with the \"Get cookies.txt LOCALLY\" extension) and import it here. It stays on this PC. Using a secondary account is safer.",
+    "imported": "Cookies imported {{date}}",
+    "notLoggedIn": "Not logged in",
+    "import": "Import cookies…",
+    "replace": "Replace…",
+    "remove": "Remove",
+    "firefox": "Use my Firefox login for Facebook, Instagram and TikTok",
+    "firefoxHint": "Reads cookies from Firefox when no file is imported. Chrome and Edge block this on Windows."
+  },
+  "engine": {
+    "checking": "Checking engine…",
+    "versions": "yt-dlp {{ytdlp}} · ffmpeg {{ffmpeg}}",
+    "missing": "yt-dlp not found in {{dir}}. Run: npm run fetch-binaries"
+  }
+}

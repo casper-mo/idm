@@ -277,6 +277,17 @@ pub fn clear_history(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// True when every job of the batch has finished (done, failed or canceled).
+pub fn batch_summary(conn: &Connection, batch_id: &str) -> rusqlite::Result<(bool, i64, i64)> {
+    conn.query_row(
+        "SELECT SUM(status IN ('queued','downloading','merging','paused')) = 0,
+                SUM(status = 'done'), COUNT(*)
+         FROM jobs WHERE batch_id = ?1",
+        [batch_id],
+        |r| Ok((r.get::<_, Option<bool>>(0)?.unwrap_or(true), r.get::<_, Option<i64>>(1)?.unwrap_or(0), r.get(2)?)),
+    )
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CookieInfo {
@@ -376,6 +387,10 @@ mod tests {
         finish(&c, &ids[0], Some("/tmp/a.mp4"), None).unwrap();
         assert_eq!(list_jobs(&c, true).unwrap().len(), 1);
         assert_eq!(list_jobs(&c, false).unwrap().len(), 2);
+
+        let (done, ok, total) = batch_summary(&c, &next[0].batch_id).unwrap();
+        assert!(!done);
+        assert_eq!((ok, total), (1, 3));
 
         let moved = bulk_status(&c, &[Status::Queued], Status::Paused).unwrap();
         assert_eq!(moved.len(), 2);

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { ProbeResult } from "@/lib/api";
 import { cn, formatDuration } from "@/lib/utils";
+import { linkBtn, primaryBtn } from "@/components/ui";
 
 interface Props {
   result: ProbeResult;
@@ -10,6 +12,7 @@ interface Props {
 
 /** Checklist shown after a link is read. Already-downloaded items start unticked. */
 export function Preview({ result, onConfirm, onCancel }: Props) {
+  const { t } = useTranslation();
   const initial = useMemo(
     () => new Set(result.entries.flatMap((e, i) => (e.alreadyDownloaded ? [] : [i]))),
     [result],
@@ -33,28 +36,31 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
       <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">
-            {isPlaylist ? result.title ?? "Playlist" : result.entries[0]?.title ?? "Video"}
+            {isPlaylist ? (result.title ?? t("preview.playlist")) : (result.entries[0]?.title ?? t("preview.video"))}
           </p>
-          <p className="truncate text-xs text-neutral-500" dir="ltr" title={result.targetDir}>
-            {isPlaylist && `${result.entries.length} videos${done ? ` · ${done} already downloaded` : ""} · `}
-            {result.targetDir}
+          <p className="truncate text-xs text-neutral-500" title={result.targetDir}>
+            {isPlaylist && (
+              <>
+                {t("preview.videos", { count: result.entries.length })}
+                {done > 0 && ` · ${t("preview.alreadyCount", { count: done })}`}
+                {" · "}
+              </>
+            )}
+            <span dir="ltr">{result.targetDir}</span>
           </p>
         </div>
         {isPlaylist && (
           <div className="flex gap-2 text-xs">
-            <button
-              className="text-blue-600 hover:underline"
-              onClick={() => setSelected(new Set(result.entries.map((_, i) => i)))}
-            >
-              All
+            <button className={linkBtn} onClick={() => setSelected(new Set(result.entries.map((_, i) => i)))}>
+              {t("preview.all")}
             </button>
-            <button className="text-blue-600 hover:underline" onClick={() => setSelected(new Set())}>
-              None
+            <button className={linkBtn} onClick={() => setSelected(new Set())}>
+              {t("preview.none")}
             </button>
           </div>
         )}
         <button onClick={onCancel} className="text-sm text-neutral-500 hover:underline">
-          Cancel
+          {t("preview.cancel")}
         </button>
         <button
           disabled={busy || selected.size === 0}
@@ -66,9 +72,9 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
               setBusy(false);
             }
           }}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className={primaryBtn}
         >
-          Download {isPlaylist ? selected.size : ""}
+          {isPlaylist ? t("preview.downloadN", { count: selected.size }) : t("preview.download")}
         </button>
       </div>
 
@@ -77,7 +83,12 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
           <li key={`${e.videoId ?? e.url}-${i}`}>
             <label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-white dark:hover:bg-neutral-900">
               {isPlaylist && (
-                <input type="checkbox" checked={selected.has(i)} onChange={() => toggle(i)} className="size-4 accent-blue-600" />
+                <input
+                  type="checkbox"
+                  checked={selected.has(i)}
+                  onChange={() => toggle(i)}
+                  className="size-4 accent-blue-600"
+                />
               )}
               {e.thumbnailUrl ? (
                 <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded object-cover" />
@@ -86,14 +97,16 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
               )}
               <span className="min-w-0 flex-1 truncate text-sm" title={e.title ?? e.url}>
                 {e.playlistIndex != null && <span className="text-neutral-400 tabular-nums">{e.playlistIndex}. </span>}
-                {e.title ?? e.url}
+                <bdi>{e.title ?? e.url}</bdi>
               </span>
               {e.alreadyDownloaded && (
                 <span className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-950 dark:text-green-300">
-                  Already downloaded
+                  {t("preview.already")}
                 </span>
               )}
-              <span className="shrink-0 text-xs text-neutral-500 tabular-nums">{formatDuration(e.durationS)}</span>
+              <span className="shrink-0 text-xs text-neutral-500 tabular-nums" dir="ltr">
+                {formatDuration(e.durationS)}
+              </span>
             </label>
           </li>
         ))}

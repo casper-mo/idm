@@ -5,7 +5,7 @@
 //! Lock order, to avoid deadlocks: `running` before `db`, never the reverse.
 
 use crate::model::{Job, Settings, Status};
-use crate::{cookies, db};
+use crate::{cookies, db, notify};
 use crate::ytdlp::{
     self,
     args::{download_args, DownloadRequest},
@@ -298,6 +298,12 @@ impl Scheduler {
             }
         }
         self.emit_job(&id);
+        {
+            let conn = self.db();
+            if let Ok(Some(j)) = db::get_job(&conn, &id) {
+                notify::batch_finished(&self.app, &conn, &j);
+            }
+        }
         self.wake();
     }
 

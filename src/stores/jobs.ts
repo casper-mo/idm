@@ -17,6 +17,8 @@ interface JobsState {
   upsert: (job: Job) => void;
   remove: (id: string) => void;
   applyProgress: (e: ProgressEvent) => void;
+  /** Hides finished jobs from the Queue tab (they stay in History). */
+  clearFinished: () => void;
 }
 
 // Mirrors what Rust reports. React never decides a job's state itself.
@@ -44,6 +46,8 @@ export const useJobs = create<JobsState>((set) => ({
       const { [id]: _l, ...live } = s.live;
       return { jobs, live };
     }),
+  clearFinished: () =>
+    set((s) => ({ jobs: Object.fromEntries(Object.entries(s.jobs).filter(([, j]) => j.status !== "done")) })),
   applyProgress: (e) =>
     set((s) => ({
       live: {
