@@ -1,4 +1,5 @@
 mod commands;
+mod cookies;
 mod db;
 mod model;
 mod scheduler;
@@ -21,7 +22,7 @@ pub fn run() {
             // back paused; the user resumes it with one click.
             db::bulk_status(&conn, &[Status::Downloading, Status::Merging, Status::Queued], Status::Paused)?;
 
-            let sched = Scheduler::new(app.handle().clone(), conn);
+            let sched = Scheduler::new(app.handle().clone(), dir.clone(), conn);
             app.manage(sched.clone());
             tauri::async_runtime::spawn(sched.run());
             Ok(())
@@ -43,6 +44,9 @@ pub fn run() {
             commands::open_file,
             commands::reveal_in_folder,
             commands::engine_status,
+            commands::import_cookies,
+            commands::list_cookies,
+            commands::remove_cookies,
         ])
         .build(tauri::generate_context!())
         .expect("error while building IDM");

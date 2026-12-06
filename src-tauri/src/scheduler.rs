@@ -4,12 +4,12 @@
 //!
 //! Lock order, to avoid deadlocks: `running` before `db`, never the reverse.
 
-use crate::db;
 use crate::model::{Job, Settings, Status};
+use crate::{cookies, db};
 use crate::ytdlp::{
     self,
     args::{download_args, DownloadRequest},
-    errors,
+    errors::{self, ErrorCode},
     process,
     progress::{parse_line, Line},
 };
@@ -28,6 +28,8 @@ pub const EVT_REMOVED: &str = "job:removed";
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const PERSIST_EVERY: Duration = Duration::from_secs(2);
+/// Network failures are retried automatically this many times in total.
+const MAX_AUTO_ATTEMPTS: i64 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
@@ -61,8 +63,11 @@ struct Outcome {
 
 pub struct Scheduler {
     app: AppHandle,
+    data_dir: PathBuf,
     db: Mutex<Connection>,
     running: Mutex<HashMap<String, Running>>,
+    /// Jobs waiting out a retry delay after a network error.
+    backoff: Mutex<HashMap<String, Instant>>,
     wake: Notify,
 }
 
@@ -71,8 +76,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Scheduler {
-    pub fn new(app: AppHandle, conn: Connection) -> Arc<Self> {
-        Arc::new(Self { app, db: Mutex::new(conn), running: Mutex::new(HashMap::new()), wake: Notify::new() })
+    pub fn new(app: AppHandle, data_dir: PathBuf, conn: Connection) -> Arc<Self> {
+        Arc::new(Self {
+            app,
+            data_dir,
+            db: Mutex::new(conn),
+            running: Mutex::new(HashMap::new()),
+            backoff: Mutex::new(HashMap::new()),
+            wake: Notify::new(),
+        })
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     pub fn db(&self) -> MutexGuard<'_, Connection> {
@@ -121,7 +137,12 @@ impl Scheduler {
         if free == 0 {
             return;
         }
-        let skip: Vec<String> = running.keys().cloned().collect();
+        let mut skip: Vec<String> = running.keys().cloned().collect();
+        {
+            let mut backoff = lock(&self.backoff);
+            backoff.retain(|_, until| *until > Instant::now());
+            skip.extend(backoff.keys().cloned());
+        }
         let next = match db::next_queued(&self.db(), free, &skip) {
             Ok(n) => n,
             Err(e) => {
@@ -180,6 +201,7 @@ impl Scheduler {
 
     /// Resume a paused job, or retry a failed/canceled one.
     pub fn requeue(&self, id: &str) {
+        lock(&self.backoff).remove(id);
         let job = db::get_job(&self.db(), id).ok().flatten();
         if let Some(j) = job {
             if matches!(j.status, Status::Paused | Status::Failed | Status::Canceled) && !self.is_running(id) {
@@ -259,7 +281,19 @@ impl Scheduler {
                 }
                 None => {
                     let code = errors::classify(&outcome.stderr);
-                    let _ = db::fail(&conn, &id, code.as_str(), &errors::summary(&outcome.stderr));
+                    let attempts = db::get_job(&conn, &id).ok().flatten().map_or(0, |j| j.attempts);
+                    if code == ErrorCode::Network && attempts < MAX_AUTO_ATTEMPTS {
+                        // Try again later, waiting longer each time (10 s, 20 s).
+                        let delay = Duration::from_secs(10 * attempts.max(1) as u64);
+                        lock(&self.backoff).insert(id.clone(), Instant::now() + delay);
+                        let _ = db::set_status(&conn, &id, Status::Queued);
+                        let _ = conn.execute(
+                            "UPDATE jobs SET error_code = 'network', error_detail = ?2 WHERE id = ?1",
+                            [&id, &format!("Network problem, retrying in {} s…", delay.as_secs())],
+                        );
+                    } else {
+                        let _ = db::fail(&conn, &id, code.as_str(), &errors::summary(&outcome.stderr));
+                    }
                 }
             }
         }
@@ -276,6 +310,7 @@ impl Scheduler {
         let output_dir = PathBuf::from(&job.output_dir);
         std::fs::create_dir_all(&output_dir)
             .map_err(|e| format!("Permission denied: can't create {} ({e})", output_dir.display()))?;
+        let cookies = cookies::for_platform(&self.db(), &self.settings(), &job.platform);
         let index_prefix = job
             .playlist_index
             .map(|i| format!("{:0width$} - ", i, width = job.index_width.max(2) as usize));
@@ -285,6 +320,7 @@ impl Scheduler {
             preset: job.preset,
             ffmpeg_dir: &bin_dir,
             index_prefix,
+            cookies,
         });
         Ok((exe, args))
     }

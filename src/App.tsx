@@ -4,11 +4,13 @@ import { sortedJobs, useJobs } from "@/stores/jobs";
 import { useSettings } from "@/stores/settings";
 import { AddBar, field } from "@/components/AddBar";
 import { JobRow } from "@/components/JobRow";
+import { AccountsSettings } from "@/components/AccountsSettings";
 
 export default function App() {
   const { jobs, live, load, upsert, remove, applyProgress } = useJobs();
   const { settings, load: loadSettings, update } = useSettings();
   const [engine, setEngine] = useState<EngineStatus | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     const subs = [api.onJob(upsert), api.onJobRemoved(remove), api.onProgress(applyProgress)];
@@ -27,11 +29,20 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col">
       <header className="border-b border-neutral-200 bg-white px-6 py-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h1 className="mb-3 text-lg font-semibold">IDM</h1>
+        <div className="mb-3 flex items-center justify-between">
+          <h1 className="text-lg font-semibold">IDM</h1>
+          <button onClick={() => setShowSettings((v) => !v)} className="text-sm text-blue-600 hover:underline">
+            {showSettings ? "Back to downloads" : "Settings"}
+          </button>
+        </div>
         <AddBar />
       </header>
 
       <main className="flex-1 overflow-y-auto px-6 py-4">
+        {showSettings ? (
+          <AccountsSettings />
+        ) : (
+        <>
         <div className="mb-3 flex items-center gap-3">
           <h2 className="flex-1 text-sm font-semibold text-neutral-500">Queue</h2>
           {anyRunning && (
@@ -69,6 +80,8 @@ export default function App() {
               <JobRow key={j.id} job={j} live={live[j.id]} />
             ))}
           </ul>
+        )}
+        </>
         )}
       </main>
 

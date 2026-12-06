@@ -32,12 +32,15 @@ pub struct ProbeResult {
     pub target_dir: String,
 }
 
-pub fn probe_args(url: &str) -> Vec<String> {
-    ["--flat-playlist", "-J", "--no-warnings", "--encoding", "utf-8", "--"]
+pub fn probe_args(url: &str, cookies: &super::args::Cookies) -> Vec<String> {
+    let mut args: Vec<String> = ["--flat-playlist", "-J", "--no-warnings", "--encoding", "utf-8"]
         .iter()
         .map(|s| s.to_string())
-        .chain(std::iter::once(url.to_string()))
-        .collect()
+        .collect();
+    args.extend(cookies.args());
+    args.push("--".into());
+    args.push(url.to_string());
+    args
 }
 
 /// youtube | facebook | instagram | tiktok | other, from the link's host.

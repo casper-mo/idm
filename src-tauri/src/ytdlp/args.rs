@@ -54,6 +54,26 @@ impl Preset {
     }
 }
 
+/// Where yt-dlp gets login cookies from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cookies {
+    None,
+    /// An imported Netscape-format cookies.txt.
+    File(std::path::PathBuf),
+    /// Read straight from Firefox's profile (Chrome/Edge block this on Windows).
+    Firefox,
+}
+
+impl Cookies {
+    pub fn args(&self) -> Vec<String> {
+        match self {
+            Cookies::None => vec![],
+            Cookies::File(p) => vec!["--cookies".into(), p.to_string_lossy().into_owned()],
+            Cookies::Firefox => vec!["--cookies-from-browser".into(), "firefox".into()],
+        }
+    }
+}
+
 pub struct DownloadRequest<'a> {
     pub url: &'a str,
     pub output_dir: &'a Path,
@@ -62,6 +82,7 @@ pub struct DownloadRequest<'a> {
     pub ffmpeg_dir: &'a Path,
     /// "07 - " style prefix for playlist items (M3). `None` for single videos.
     pub index_prefix: Option<String>,
+    pub cookies: Cookies,
 }
 
 /// Builds the full argument list for one download. Passed straight to the
@@ -106,6 +127,7 @@ pub fn download_args(req: &DownloadRequest) -> Vec<String> {
         "--encoding".into(),
         "utf-8".into(),
     ];
+    args.extend(req.cookies.args());
     args.extend(req.preset.args().into_iter().map(String::from));
     // `--` stops option parsing, so a URL can never be read as a flag.
     args.push("--".into());
@@ -128,11 +150,14 @@ mod tests {
             preset: Preset::AudioMp3,
             ffmpeg_dir: &bin,
             index_prefix: Some("07 - ".into()),
+            cookies: Cookies::File(PathBuf::from("/c/instagram.txt")),
         });
         assert_eq!(args.last().unwrap(), "https://youtu.be/abc");
         assert_eq!(args[args.len() - 2], "--");
         assert!(args.contains(&"07 - %(title)s [%(id)s].%(ext)s".to_string()));
         assert!(args.contains(&"mp3".to_string()));
+        let i = args.iter().position(|a| a == "--cookies").unwrap();
+        assert_eq!(args[i + 1], "/c/instagram.txt");
     }
 
     #[test]

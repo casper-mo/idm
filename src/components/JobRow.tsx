@@ -4,7 +4,7 @@ import { cn, formatBytes, formatEta } from "@/lib/utils";
 import type { Live } from "@/stores/jobs";
 
 const ERROR_TEXT: Record<ErrorCode, string> = {
-  login_required: "This link needs a login. Cookie import arrives in a later version.",
+  login_required: "This link needs a login. Import cookies for this site in Settings → Accounts, then retry.",
   unavailable: "The video is private, removed or not available.",
   extractor_outdated: "The site changed. The download engine needs an update.",
   network: "Network problem. Check your connection and try again.",
@@ -114,6 +114,10 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
             </p>
           )}
         </div>
+      )}
+
+      {job.status === "queued" && job.errorDetail && (
+        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{job.errorDetail}</p>
       )}
 
       {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}

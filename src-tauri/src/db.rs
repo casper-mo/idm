@@ -46,6 +46,14 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX jobs_status_pos ON jobs(status, position);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     "#,
+    // 2: imported cookies.txt per platform (M4)
+    r#"
+    CREATE TABLE cookies (
+      platform    TEXT PRIMARY KEY,
+      path        TEXT NOT NULL,
+      imported_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
@@ -269,6 +277,41 @@ pub fn clear_history(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CookieInfo {
+    pub platform: String,
+    pub imported_at: i64,
+}
+
+pub fn set_cookies(conn: &Connection, platform: &str, path: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO cookies (platform, path, imported_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(platform) DO UPDATE SET path = excluded.path, imported_at = excluded.imported_at",
+        params![platform, path, now_ms()],
+    )?;
+    Ok(())
+}
+
+pub fn cookie_path(conn: &Connection, platform: &str) -> Option<String> {
+    conn.query_row("SELECT path FROM cookies WHERE platform = ?1", [platform], |r| r.get(0))
+        .optional()
+        .ok()
+        .flatten()
+}
+
+pub fn list_cookies(conn: &Connection) -> rusqlite::Result<Vec<CookieInfo>> {
+    let mut stmt = conn.prepare("SELECT platform, imported_at FROM cookies ORDER BY platform")?;
+    let rows = stmt.query_map([], |r| Ok(CookieInfo { platform: r.get(0)?, imported_at: r.get(1)? }))?;
+    rows.collect()
+}
+
+pub fn remove_cookies(conn: &Connection, platform: &str) -> rusqlite::Result<Option<String>> {
+    let path = cookie_path(conn, platform);
+    conn.execute("DELETE FROM cookies WHERE platform = ?1", [platform])?;
+    Ok(path)
+}
+
 pub fn load_settings(conn: &Connection) -> Settings {
     conn.query_row("SELECT value FROM settings WHERE key = 'app'", [], |r| r.get::<_, String>(0))
         .ok()
@@ -338,6 +381,18 @@ mod tests {
         assert_eq!(moved.len(), 2);
         clear_history(&c).unwrap();
         assert_eq!(list_jobs(&c, true).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn cookies_crud() {
+        let c = mem();
+        assert_eq!(cookie_path(&c, "instagram"), None);
+        set_cookies(&c, "instagram", "/x/instagram.txt").unwrap();
+        set_cookies(&c, "instagram", "/y/instagram.txt").unwrap();
+        assert_eq!(cookie_path(&c, "instagram").as_deref(), Some("/y/instagram.txt"));
+        assert_eq!(list_cookies(&c).unwrap().len(), 1);
+        assert_eq!(remove_cookies(&c, "instagram").unwrap().as_deref(), Some("/y/instagram.txt"));
+        assert!(list_cookies(&c).unwrap().is_empty());
     }
 
     #[test]

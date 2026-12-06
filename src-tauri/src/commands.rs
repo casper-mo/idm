@@ -1,7 +1,8 @@
 //! Thin `#[tauri::command]` layer: validate input, call the scheduler or the
 //! database, return fast. All long work happens in the scheduler.
 
-use crate::db::{self, NewBatch};
+use crate::cookies;
+use crate::db::{self, CookieInfo, NewBatch};
 use crate::model::{Job, NewJob, Settings};
 use crate::scheduler::Scheduler;
 use crate::ytdlp::{self, args::Preset, probe, process};
@@ -34,13 +35,14 @@ pub struct AddBatchRequest {
 
 /// Fetches a link's title and entries for the preview checklist.
 #[tauri::command]
-pub async fn probe_url(url: String, output_dir: String) -> Result<probe::ProbeResult, String> {
+pub async fn probe_url(sched: Sched<'_>, url: String, output_dir: String) -> Result<probe::ProbeResult, String> {
     let url = url.trim().to_string();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("Please paste a full link that starts with https://".into());
     }
     let exe = ytdlp::ytdlp_path().map_err(err)?;
-    let args = probe::probe_args(&url);
+    let cookie_src = cookies::for_platform(&sched.db(), &sched.settings(), probe::detect_platform(&url));
+    let args = probe::probe_args(&url, &cookie_src);
     let run = process::command(&exe, &args).output();
     let out = tokio::time::timeout(std::time::Duration::from_secs(180), run)
         .await
@@ -48,7 +50,12 @@ pub async fn probe_url(url: String, output_dir: String) -> Result<probe::ProbeRe
         .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(ytdlp::errors::summary(&stderr));
+        let hint = match ytdlp::errors::classify(&stderr) {
+            ytdlp::errors::ErrorCode::LoginRequired => "\n\nThis link needs a login: import cookies for this site in Settings → Accounts.",
+            ytdlp::errors::ErrorCode::ExtractorOutdated => "\n\nThe site may have changed: try updating the download engine in Settings.",
+            _ => "",
+        };
+        return Err(format!("{}{hint}", ytdlp::errors::summary(&stderr)));
     }
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("Unexpected yt-dlp output: {e}"))?;
     let result = probe::parse_probe(&json, &url, std::path::Path::new(&output_dir));
@@ -196,4 +203,24 @@ pub async fn engine_status() -> Result<EngineStatus, String> {
         Err(_) => None,
     };
     Ok(EngineStatus { ytdlp_version, ffmpeg_version, bin_dir: bin_dir.display().to_string() })
+}
+
+#[tauri::command]
+pub fn import_cookies(sched: Sched, platform: String, file_path: String) -> Result<Vec<CookieInfo>, String> {
+    let dest = cookies::import(sched.data_dir(), &platform, std::path::Path::new(&file_path))?;
+    db::set_cookies(&sched.db(), &platform, &dest.to_string_lossy()).map_err(err)?;
+    db::list_cookies(&sched.db()).map_err(err)
+}
+
+#[tauri::command]
+pub fn list_cookies(sched: Sched) -> Result<Vec<CookieInfo>, String> {
+    db::list_cookies(&sched.db()).map_err(err)
+}
+
+#[tauri::command]
+pub fn remove_cookies(sched: Sched, platform: String) -> Result<Vec<CookieInfo>, String> {
+    if let Some(path) = db::remove_cookies(&sched.db(), &platform).map_err(err)? {
+        let _ = std::fs::remove_file(path);
+    }
+    db::list_cookies(&sched.db()).map_err(err)
 }

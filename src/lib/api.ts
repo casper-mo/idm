@@ -118,6 +118,13 @@ export interface Settings {
   firefoxCookies: boolean;
 }
 
+export type Platform = "youtube" | "facebook" | "instagram" | "tiktok";
+
+export interface CookieInfo {
+  platform: Platform;
+  importedAt: number;
+}
+
 export interface EngineStatus {
   ytdlpVersion: string | null;
   ffmpegVersion: string | null;
@@ -141,6 +148,10 @@ export const api = {
   openFile: (id: string) => invoke<void>("open_file", { id }),
   revealInFolder: (id: string) => invoke<void>("reveal_in_folder", { id }),
   engineStatus: () => invoke<EngineStatus>("engine_status"),
+  importCookies: (platform: Platform, filePath: string) =>
+    invoke<CookieInfo[]>("import_cookies", { platform, filePath }),
+  listCookies: () => invoke<CookieInfo[]>("list_cookies"),
+  removeCookies: (platform: Platform) => invoke<CookieInfo[]>("remove_cookies", { platform }),
 
   onJob: (cb: (j: Job) => void): Promise<UnlistenFn> =>
     listen<Job>("job:updated", (e) => cb(e.payload)),
