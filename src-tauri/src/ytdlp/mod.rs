@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod errors;
+pub mod probe;
 pub mod process;
 pub mod progress;
 

@@ -24,3 +24,11 @@ export function formatEta(s: number | null | undefined): string {
   const sec = s % 60;
   return m > 0 ? `${m}m ${sec}s left` : `${sec}s left`;
 }
+
+export function formatDuration(s: number | null | undefined): string {
+  if (s == null) return "";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}

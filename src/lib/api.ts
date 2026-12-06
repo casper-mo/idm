@@ -68,6 +68,34 @@ export interface NewJob {
   thumbnailUrl?: string | null;
 }
 
+export interface ProbeEntry {
+  url: string;
+  videoId: string | null;
+  title: string | null;
+  durationS: number | null;
+  thumbnailUrl: string | null;
+  playlistIndex: number | null;
+  alreadyDownloaded: boolean;
+}
+
+export interface ProbeResult {
+  platform: string;
+  kind: "single" | "playlist";
+  title: string | null;
+  entries: ProbeEntry[];
+  targetDir: string;
+}
+
+export interface AddBatchRequest {
+  sourceUrl: string;
+  outputDir: string;
+  preset: Preset;
+  kind: "single" | "playlist";
+  title: string | null;
+  playlistCount: number | null;
+  entries: NewJob[];
+}
+
 export interface ProgressEvent {
   id: string;
   fraction: number | null;
@@ -97,8 +125,8 @@ export interface EngineStatus {
 }
 
 export const api = {
-  addBatch: (req: { sourceUrl: string; outputDir: string; preset: Preset; entries: NewJob[] }) =>
-    invoke<string[]>("add_batch", { req }),
+  probeUrl: (url: string, outputDir: string) => invoke<ProbeResult>("probe_url", { url, outputDir }),
+  addBatch: (req: AddBatchRequest) => invoke<string[]>("add_batch", { req }),
   listJobs: (history: boolean) => invoke<Job[]>("list_jobs", { history }),
   pauseJob: (id: string) => invoke<void>("pause_job", { id }),
   resumeJob: (id: string) => invoke<void>("resume_job", { id }),

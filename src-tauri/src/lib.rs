@@ -27,6 +27,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::probe_url,
             commands::add_batch,
             commands::list_jobs,
             commands::pause_job,

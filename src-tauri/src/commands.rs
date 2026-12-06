@@ -4,7 +4,7 @@
 use crate::db::{self, NewBatch};
 use crate::model::{Job, NewJob, Settings};
 use crate::scheduler::Scheduler;
-use crate::ytdlp::{self, args::Preset, process};
+use crate::ytdlp::{self, args::Preset, probe, process};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,9 +21,41 @@ fn err(e: impl std::fmt::Display) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct AddBatchRequest {
     pub source_url: String,
+    /// The folder the user picked; playlists get a subfolder inside it.
     pub output_dir: String,
     pub preset: Preset,
+    /// "single" | "playlist"
+    pub kind: String,
+    pub title: Option<String>,
+    /// Total playlist size, for the zero-padding of "07 - Title".
+    pub playlist_count: Option<usize>,
     pub entries: Vec<NewJob>,
+}
+
+/// Fetches a link's title and entries for the preview checklist.
+#[tauri::command]
+pub async fn probe_url(url: String, output_dir: String) -> Result<probe::ProbeResult, String> {
+    let url = url.trim().to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Please paste a full link that starts with https://".into());
+    }
+    let exe = ytdlp::ytdlp_path().map_err(err)?;
+    let args = probe::probe_args(&url);
+    let run = process::command(&exe, &args).output();
+    let out = tokio::time::timeout(std::time::Duration::from_secs(180), run)
+        .await
+        .map_err(|_| "Timed out reading the link. Check your connection and try again.".to_string())?
+        .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(ytdlp::errors::summary(&stderr));
+    }
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("Unexpected yt-dlp output: {e}"))?;
+    let result = probe::parse_probe(&json, &url, std::path::Path::new(&output_dir));
+    if result.entries.is_empty() {
+        return Err("No videos found at this link.".into());
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -39,14 +71,17 @@ pub fn add_batch(sched: Sched, req: AddBatchRequest) -> Result<Vec<String>, Stri
     if !output_dir.is_dir() {
         return Err(format!("Folder not found: {}", output_dir.display()));
     }
+    let kind = if req.kind == "playlist" { "playlist" } else { "single" };
+    let dir = probe::target_dir(&output_dir, kind, req.title.as_deref());
+    let dir = dir.to_string_lossy();
     let batch = NewBatch {
         source_url: url,
-        platform: "youtube",
-        kind: "single",
-        title: None,
-        output_dir: &req.output_dir,
+        platform: probe::detect_platform(url),
+        kind,
+        title: req.title.as_deref(),
+        output_dir: &dir,
         preset: req.preset,
-        index_width: 2,
+        index_width: probe::index_width(req.playlist_count.unwrap_or(req.entries.len())),
     };
     let (_, ids) = db::insert_batch(&mut sched.db(), &batch, &req.entries).map_err(err)?;
     for id in &ids {

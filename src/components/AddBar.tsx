@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { videoDir } from "@tauri-apps/api/path";
-import { api, PRESETS, type Preset } from "@/lib/api";
+import { api, PRESETS, type Preset, type ProbeResult } from "@/lib/api";
 import { useSettings } from "@/stores/settings";
+import { Preview } from "@/components/Preview";
 
 export const field =
   "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900";
@@ -13,9 +14,11 @@ export function AddBar() {
   const [preset, setPreset] = useState<Preset | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [probe, setProbe] = useState<{ url: string; result: ProbeResult } | null>(null);
 
   const folder = settings?.outputDir ?? "";
-  const activePreset = preset ?? settings?.defaultPreset ?? "best_compat";
+  const defaultPreset = settings?.defaultPreset ?? "best_compat";
+  const activePreset = preset ?? defaultPreset;
 
   // First run: default to the Windows Videos folder.
   useEffect(() => {
@@ -31,15 +34,14 @@ export function AddBar() {
     if (typeof picked === "string") await update({ outputDir: picked });
   }
 
-  async function submit(e: FormEvent) {
+  async function fetchLink(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     const link = url.trim();
-    if (!link) return;
+    if (!link || busy) return;
+    setError(null);
     setBusy(true);
     try {
-      await api.addBatch({ sourceUrl: link, outputDir: folder, preset: activePreset, entries: [{ url: link }] });
-      setUrl("");
+      setProbe({ url: link, result: await api.probeUrl(link, folder) });
     } catch (err) {
       setError(String(err));
     } finally {
@@ -47,25 +49,59 @@ export function AddBar() {
     }
   }
 
+  async function confirm(selected: number[]) {
+    if (!probe) return;
+    const { result } = probe;
+    setError(null);
+    try {
+      await api.addBatch({
+        sourceUrl: probe.url,
+        outputDir: folder,
+        preset: activePreset,
+        kind: result.kind,
+        title: result.title,
+        playlistCount: result.kind === "playlist" ? result.entries.length : null,
+        entries: selected.map((i) => {
+          const e = result.entries[i];
+          return {
+            url: e.url,
+            videoId: e.videoId,
+            title: e.title,
+            playlistIndex: e.playlistIndex,
+            durationS: e.durationS,
+            thumbnailUrl: e.thumbnailUrl,
+          };
+        }),
+      });
+      setProbe(null);
+      setUrl("");
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="flex gap-2">
+    <div className="space-y-3">
+      <form onSubmit={fetchLink} className="flex gap-2">
         <input
           className={`${field} flex-1`}
-          placeholder="Paste a YouTube, Facebook, Instagram or TikTok link"
+          placeholder="Paste a YouTube video or playlist, Facebook, Instagram or TikTok link"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setProbe(null);
+          }}
           autoFocus
           dir="ltr"
         />
         <button
           type="submit"
           disabled={busy || !url.trim() || !folder}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-w-24 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Download
+          {busy ? "Reading…" : "Fetch"}
         </button>
-      </div>
+      </form>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <select
@@ -80,6 +116,15 @@ export function AddBar() {
             </option>
           ))}
         </select>
+        {activePreset !== defaultPreset && (
+          <button
+            type="button"
+            className="text-xs text-blue-600 hover:underline"
+            onClick={() => update({ defaultPreset: activePreset })}
+          >
+            Make default
+          </button>
+        )}
         <button
           type="button"
           onClick={chooseFolder}
@@ -97,6 +142,8 @@ export function AddBar() {
           {error}
         </p>
       )}
-    </form>
+
+      {probe && <Preview result={probe.result} onConfirm={confirm} onCancel={() => setProbe(null)} />}
+    </div>
   );
 }

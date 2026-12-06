@@ -47,6 +47,7 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
           </p>
           <p className="mt-0.5 text-xs text-neutral-500">
             {STATUS_TEXT[job.status]} · {preset}
+            {job.batchKind === "playlist" && ` · ${job.batchTitle ?? "Playlist"} #${job.playlistIndex ?? ""}`}
             {size ? ` · ${formatBytes(size)}` : ""}
           </p>
         </div>
@@ -65,6 +66,9 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
             <button className={btn} onClick={() => run(api.retryJob(job.id))}>
               Retry
             </button>
+          )}
+          {job.status === "done" && !job.filePath && job.errorDetail && (
+            <span className="px-2 py-1 text-xs text-neutral-500">{job.errorDetail}</span>
           )}
           {job.status === "done" && job.filePath && (
             <>
