@@ -88,10 +88,12 @@ pub struct DownloadRequest<'a> {
 /// Builds the full argument list for one download. Passed straight to the
 /// process (no shell), so titles and paths with quotes or Arabic text are safe.
 pub fn download_args(req: &DownloadRequest) -> Vec<String> {
-    let template = format!(
-        "{}%(title)s [%(id)s].%(ext)s",
-        req.index_prefix.as_deref().unwrap_or("")
-    );
+    // Playlist items are already unique by their number ("07 - Title");
+    // single videos keep the id so two same-titled videos can't collide.
+    let template = match req.index_prefix.as_deref() {
+        Some(prefix) => format!("{prefix}%(title)s.%(ext)s"),
+        None => "%(title)s [%(id)s].%(ext)s".to_string(),
+    };
     let archive = req.output_dir.join(".idm-archive.txt");
 
     let mut args: Vec<String> = vec![
@@ -154,7 +156,7 @@ mod tests {
         });
         assert_eq!(args.last().unwrap(), "https://youtu.be/abc");
         assert_eq!(args[args.len() - 2], "--");
-        assert!(args.contains(&"07 - %(title)s [%(id)s].%(ext)s".to_string()));
+        assert!(args.contains(&"07 - %(title)s.%(ext)s".to_string()));
         assert!(args.contains(&"mp3".to_string()));
         let i = args.iter().position(|a| a == "--cookies").unwrap();
         assert_eq!(args[i + 1], "/c/instagram.txt");

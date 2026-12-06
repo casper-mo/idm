@@ -32,6 +32,9 @@ pub struct AddBatchRequest {
     pub title: Option<String>,
     /// Total playlist size, for the zero-padding of "07 - Title".
     pub playlist_count: Option<usize>,
+    /// The CC key; None = use the default from Settings.
+    #[serde(default)]
+    pub subtitles: Option<bool>,
     pub entries: Vec<NewJob>,
 }
 
@@ -114,6 +117,7 @@ pub fn add_batch<R: Runtime>(sched: &Scheduler<R>, req: &AddBatchRequest) -> Res
         output_dir: &dir,
         preset: req.preset,
         index_width: probe::index_width(req.playlist_count.unwrap_or(req.entries.len())),
+        subtitles: req.preset != Preset::AudioMp3 && req.subtitles.unwrap_or_else(|| sched.settings().subtitles),
     };
     let (_, ids) = db::insert_batch(&mut sched.db(), &batch, &req.entries).map_err(|e| e.to_string())?;
     for id in &ids {

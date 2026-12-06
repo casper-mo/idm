@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
-import { PRESETS } from "@/lib/api";
+import { PRESETS, SUBTITLE_LANGS } from "@/lib/api";
 import { LANGUAGES } from "@/i18n";
 import { useSettings } from "@/stores/settings";
 import { AccountsSettings } from "@/components/AccountsSettings";
@@ -97,6 +97,35 @@ export function SettingsTab({ engineSection }: { engineSection?: ReactNode }) {
         <LedSwitch k="notifications" label={t("settings.notifications")} />
         <LedSwitch k="clipboardWatch" label={t("settings.clipboard")} />
         <LedSwitch k="minimizeToTray" label={t("settings.tray")} hint={t("settings.trayHint")} />
+      </Panel>
+
+      <Panel title={t("subs.title")}>
+        <LedSwitch k="subtitles" label={t("subs.enable")} hint={t("subs.enableHint")} />
+        <Row label={t("subs.languages")}>
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t("subs.languages")}>
+            {SUBTITLE_LANGS.map((code) => {
+              const on = settings.subtitleLangs.includes(code);
+              return (
+                <button
+                  key={code}
+                  role="checkbox"
+                  aria-checked={on}
+                  title={t(`langs.${code}`)}
+                  className={cn("key min-h-7 px-2.5", on && "key-on")}
+                  onClick={() =>
+                    update({
+                      subtitleLangs: on ? settings.subtitleLangs.filter((c) => c !== code) : [...settings.subtitleLangs, code],
+                    })
+                  }
+                >
+                  <span dir="ltr">{code.toUpperCase()}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+        <p className="text-xs text-[var(--engrave)]">{t("subs.rule")}</p>
+        <LedSwitch k="embedSubtitles" label={t("subs.embed")} hint={t("subs.embedHint")} />
       </Panel>
 
       <AccountsSettings />

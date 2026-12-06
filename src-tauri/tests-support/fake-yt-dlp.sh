@@ -14,6 +14,36 @@ url="${@: -1}"
 
 if [[ "$args" == *"--version"* ]]; then echo "2026.12.06"; exit 0; fi
 
+# Subtitle list (-J --skip-download): what tracks the video has.
+#   nosubs    none at all
+#   default   uploaded Arabic; English only auto-generated (en-orig); French auto = translation
+if [[ "$args" == "-J --skip-download"* ]]; then
+  if [[ "$url" == *nosubs* ]]; then
+    echo "{\"id\":\"x\",\"title\":\"t\",\"webpage_url\":\"$url\",\"subtitles\":{},\"automatic_captions\":{}}"
+  else
+    echo "{\"id\":\"x\",\"title\":\"t\",\"webpage_url\":\"$url\",\"language\":\"en\",\"subtitles\":{\"ar\":[{\"ext\":\"vtt\"}]},\"automatic_captions\":{\"en-orig\":[{\"ext\":\"vtt\"}],\"en\":[{\"ext\":\"vtt\"}],\"fr\":[{\"ext\":\"vtt\"}]}}"
+  fi
+  exit 0
+fi
+
+# Subtitle download from a saved info JSON: write <base>.<key>.srt per --sub-langs key.
+#   subsfail  YouTube rate limit
+if [[ "$args" == *"--load-info-json"* ]]; then
+  info=""; dir=""; tmpl=""; langs=""; prev=""
+  for a in "$@"; do
+    [[ "$prev" == "--load-info-json" ]] && info="$a"
+    [[ "$prev" == "-P" ]] && dir="$a"
+    [[ "$prev" == "-o" ]] && tmpl="$a"
+    [[ "$prev" == "--sub-langs" ]] && langs="$a"
+    prev="$a"
+  done
+  if grep -q subsfail "$info"; then echo "ERROR: Unable to download video subtitles: HTTP Error 429: Too Many Requests" >&2; exit 1; fi
+  base="${tmpl%%%(ext)s}"; base="${base//%%/%}"
+  IFS=',' read -ra keys <<< "$langs"
+  for k in "${keys[@]}"; do printf '1\n00:00:00,000 --> 00:00:01,000\nhi\n' > "$dir/${base}${k}.srt"; done
+  exit 0
+fi
+
 if [[ "$args" == *"--flat-playlist"* ]]; then
   if [[ "$url" == *"list=BROKEN"* && "$args" != *"--no-playlist"* ]]; then
     echo "ERROR: [youtube:tab] BROKEN: The playlist does not exist." >&2; exit 1

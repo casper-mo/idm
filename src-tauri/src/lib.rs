@@ -84,6 +84,7 @@ pub fn run() {
             commands::retry_job,
             commands::cancel_job,
             commands::remove_job,
+            commands::retry_subtitles,
             commands::pause_all,
             commands::resume_all,
             commands::clear_history,

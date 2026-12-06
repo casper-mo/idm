@@ -15,6 +15,7 @@ export function AddBar() {
   const { settings, update } = useSettings();
   const { url, setUrl, fetchToken } = useDraft();
   const [preset, setPreset] = useState<Preset | null>(null);
+  const [cc, setCc] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [probe, setProbe] = useState<{ url: string; result: ProbeResult } | null>(null);
@@ -26,6 +27,8 @@ export function AddBar() {
   const folder = settings?.outputDir ?? "";
   const defaultPreset = settings?.defaultPreset ?? "best_compat";
   const activePreset = preset ?? defaultPreset;
+  const audioOnly = activePreset === "audio_mp3";
+  const wantSubs = !audioOnly && (cc ?? settings?.subtitles ?? true);
 
   // First run: default to the Windows Videos folder.
   useEffect(() => {
@@ -87,6 +90,7 @@ export function AddBar() {
         kind: result.kind,
         title: result.title,
         playlistCount: result.kind === "playlist" ? result.entries.length : null,
+        subtitles: wantSubs,
         entries: selected.map((i) => {
           const e = result.entries[i];
           return {
@@ -150,6 +154,16 @@ export function AddBar() {
               <span dir="ltr">{PRESET_SHORT[p.value]}</span>
             </button>
           ))}
+          <button
+            role="switch"
+            aria-checked={wantSubs}
+            disabled={audioOnly}
+            title={audioOnly ? t("subs.audioNone") : t("subs.ccTitle", { langs: (settings?.subtitleLangs ?? []).join(", ").toUpperCase() })}
+            className={cn("key ms-2 min-h-7 px-2.5", wantSubs && "key-on")}
+            onClick={() => setCc(!wantSubs)}
+          >
+            CC
+          </button>
           {activePreset !== defaultPreset && (
             <button className="engrave ms-2 underline underline-offset-4" onClick={() => update({ defaultPreset: activePreset })}>
               {t("add.makeDefault")}

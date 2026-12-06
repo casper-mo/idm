@@ -16,6 +16,7 @@ use crate::ytdlp::{
     errors::{self, ErrorCode},
     process,
     progress::{parse_line, Line},
+    subs::{self, SubtitleFile},
 };
 use rusqlite::Connection;
 use serde::Serialize;
@@ -34,6 +35,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const PERSIST_EVERY: Duration = Duration::from_secs(2);
 /// Network failures are retried automatically this many times in total.
 const MAX_AUTO_ATTEMPTS: i64 = 3;
+const SUBS_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
@@ -308,6 +310,12 @@ impl<R: Runtime> Scheduler<R> {
             }
         }
         self.emit_job(&id);
+
+        // Subtitles run after the slot is freed and never fail the video.
+        if state.stop.is_none() && outcome.success && outcome.final_path.is_some() && job.subtitles {
+            self.clone().fetch_subtitles(id.clone()).await;
+        }
+
         let pending = {
             let conn = self.db();
             db::get_job(&conn, &id).ok().flatten().and_then(|j| notify::batch_finished(&conn, &j))
@@ -316,6 +324,102 @@ impl<R: Runtime> Scheduler<R> {
             notify::show(&self.app, n);
         }
         self.wake();
+    }
+
+    /// Downloads the subtitles of a finished job (also "retry subtitles").
+    pub async fn fetch_subtitles(self: Arc<Self>, id: String) {
+        let Some(job) = db::get_job(&self.db(), &id).ok().flatten() else { return };
+        let Some(video) = job.file_path.clone().map(PathBuf::from) else { return };
+        let (settings, cookie_src) = {
+            let conn = self.db();
+            (db::load_settings(&conn), cookies::for_platform(&conn, &job.platform))
+        };
+        let (files, error) = match self.subtitle_steps(&job, &video, &settings, &cookie_src).await {
+            Ok(r) => r,
+            Err(e) => (None, Some(e)),
+        };
+        let _ = db::set_subtitles(&self.db(), &id, files.as_deref(), error.as_deref());
+        self.emit_job(&id);
+    }
+
+    async fn subtitle_steps(
+        &self,
+        job: &Job,
+        video: &Path,
+        settings: &Settings,
+        cookie_src: &ytdlp::args::Cookies,
+    ) -> Result<(Option<Vec<SubtitleFile>>, Option<String>), String> {
+        let exe = ytdlp::ytdlp_path().map_err(|e| e.to_string())?;
+        let bin_dir = ytdlp::bin_dir().map_err(|e| e.to_string())?;
+        let explain = |stderr: &str| {
+            if stderr.contains("429") || stderr.contains("Too Many Requests") {
+                "YouTube is limiting subtitle downloads right now. Try again in a few minutes.".to_string()
+            } else {
+                errors::summary(stderr)
+            }
+        };
+
+        // 1. What tracks exist?
+        let info_run = process::command(&exe, &subs::info_args(&job.url, cookie_src)).output();
+        let out = tokio::time::timeout(SUBS_TIMEOUT, info_run)
+            .await
+            .map_err(|_| "Timed out reading the subtitle list.".to_string())?
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(explain(&String::from_utf8_lossy(&out.stderr)));
+        }
+        let info: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+        let picks = subs::plan(&info, &settings.subtitle_langs);
+        if picks.is_empty() {
+            return Ok((Some(vec![]), None));
+        }
+
+        // 2. Fetch exactly those, reusing the info we already have.
+        let tmp = self.data_dir.join("tmp");
+        std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+        let info_path = tmp.join(format!("{}.info.json", job.id));
+        std::fs::write(&info_path, &out.stdout).map_err(|e| e.to_string())?;
+        let dir = video.parent().unwrap_or(Path::new("."));
+        let stem = video.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let dl = process::command(&exe, &subs::download_args(&info_path, dir, &stem, &picks, &bin_dir)).output();
+        let dl = tokio::time::timeout(SUBS_TIMEOUT, dl).await;
+        let _ = std::fs::remove_file(&info_path);
+        let dl = dl.map_err(|_| "Timed out downloading subtitles.".to_string())?.map_err(|e| e.to_string())?;
+
+        // 3. Name them our way; keep whatever arrived even if one track failed.
+        let files = subs::collect(video, &picks);
+        if files.is_empty() {
+            return Err(if dl.status.success() {
+                "Subtitles were listed but couldn't be saved.".into()
+            } else {
+                explain(&String::from_utf8_lossy(&dl.stderr))
+            });
+        }
+        let mut note = (!dl.status.success() || files.len() < picks.len())
+            .then(|| "Some subtitle languages couldn't be downloaded.".to_string());
+
+        // 4. Optionally put them inside the video too.
+        if settings.embed_subtitles {
+            if let Err(e) = self.embed(video, &files).await {
+                note = Some(format!("Saved as .srt, but embedding failed: {e}"));
+            }
+        }
+        Ok((Some(files), note))
+    }
+
+    async fn embed(&self, video: &Path, files: &[SubtitleFile]) -> Result<(), String> {
+        let ffmpeg = ytdlp::ffmpeg_path().map_err(|e| e.to_string())?;
+        let ext = video.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "mp4".into());
+        let tmp = video.with_extension(format!("idm-embed.{ext}"));
+        let out = process::command(&ffmpeg, &subs::embed_args(video, files, &tmp))
+            .output()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() || !tmp.is_file() {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(errors::summary(&String::from_utf8_lossy(&out.stderr)));
+        }
+        std::fs::rename(&tmp, video).map_err(|e| e.to_string())
     }
 
     fn prepare(&self, job: &Job) -> Result<(PathBuf, Vec<String>), String> {

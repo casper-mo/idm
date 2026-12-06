@@ -166,6 +166,31 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
           )}
         </p>
       )}
+      {job.status === "done" && job.subtitles && job.filePath && (
+        <p className="col-start-2 flex items-center gap-2 text-xs md:col-span-3">
+          <span className="font-read rounded bg-[var(--latch)] px-1.5 py-0.5 text-[var(--amber)]">CC</span>
+          {job.subtitleError ? (
+            <>
+              <span className="text-[var(--rec)]">{t("subs.unavailable")}</span>
+              <span className="truncate text-[var(--engrave)]" title={job.subtitleError}>
+                {job.subtitleError}
+              </span>
+              <button className="key min-h-6 px-2" onClick={() => run(api.retrySubtitles(job.id))}>
+                {t("subs.retry")}
+              </button>
+            </>
+          ) : job.subtitleFiles == null ? (
+            <span className="text-[var(--engrave)]">{t("subs.fetching")}</span>
+          ) : job.subtitleFiles.length === 0 ? (
+            <span className="text-[var(--engrave)]">{t("subs.none")}</span>
+          ) : (
+            <span className="font-read tracking-wider" dir="ltr">
+              {job.subtitleFiles.map((f) => `${f.lang.toUpperCase()}${f.auto ? ` (${t("subs.auto")})` : ""}`).join(" · ")}
+            </span>
+          )}
+        </p>
+      )}
+
       {actionError && <p className="col-start-2 text-xs text-[var(--rec)] md:col-span-3">{actionError}</p>}
     </li>
   );

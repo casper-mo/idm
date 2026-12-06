@@ -6,6 +6,7 @@ pub mod errors;
 pub mod probe;
 pub mod process;
 pub mod progress;
+pub mod subs;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

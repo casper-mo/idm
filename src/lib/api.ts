@@ -67,7 +67,20 @@ export interface Job {
   outputDir: string;
   createdAt: number;
   finishedAt: number | null;
+  subtitles: boolean;
+  /** null = not fetched (yet); [] = none available. */
+  subtitleFiles: SubtitleFile[] | null;
+  subtitleError: string | null;
 }
+
+export interface SubtitleFile {
+  lang: string;
+  auto: boolean;
+  path: string;
+}
+
+/** Languages offered in Settings → Subtitles (two-letter codes yt-dlp and players understand). */
+export const SUBTITLE_LANGS = ["ar", "en", "fr", "de", "es", "tr", "it", "pt", "ru", "ur", "fa", "id"] as const;
 
 export interface NewJob {
   url: string;
@@ -103,6 +116,8 @@ export interface AddBatchRequest {
   kind: "single" | "playlist";
   title: string | null;
   playlistCount: number | null;
+  /** The CC key. */
+  subtitles: boolean;
   entries: NewJob[];
 }
 
@@ -126,6 +141,9 @@ export interface Settings {
   minimizeToTray: boolean;
   autoUpdateEngine: boolean;
   firefoxCookies: boolean;
+  subtitles: boolean;
+  subtitleLangs: string[];
+  embedSubtitles: boolean;
   engineLastCheck: number | null;
 }
 
@@ -159,6 +177,7 @@ export const api = {
   retryJob: (id: string) => invoke<void>("retry_job", { id }),
   cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
   removeJob: (id: string) => invoke<void>("remove_job", { id }),
+  retrySubtitles: (id: string) => invoke<void>("retry_subtitles", { id }),
   pauseAll: () => invoke<void>("pause_all"),
   resumeAll: () => invoke<void>("resume_all"),
   clearHistory: () => invoke<void>("clear_history"),

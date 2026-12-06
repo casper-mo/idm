@@ -46,13 +46,19 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX jobs_status_pos ON jobs(status, position);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     "#,
-    // 2: imported cookies.txt per platform (M4)
+    // 3 is below; 2: imported cookies.txt per platform (M4)
     r#"
     CREATE TABLE cookies (
       platform    TEXT PRIMARY KEY,
       path        TEXT NOT NULL,
       imported_at INTEGER NOT NULL
     );
+    "#,
+    // 3: subtitles
+    r#"
+    ALTER TABLE batches ADD COLUMN subtitles INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE jobs ADD COLUMN subtitle_files TEXT;   -- JSON [{lang, auto, path}]
+    ALTER TABLE jobs ADD COLUMN subtitle_error TEXT;
     "#,
 ];
 
@@ -79,7 +85,8 @@ const JOB_SELECT: &str = r#"
   SELECT j.id, j.batch_id, b.title, b.kind, b.platform, j.url, j.video_id, j.title,
          j.playlist_index, b.index_width, j.duration_s, j.thumbnail_url, j.preset,
          j.status, j.progress, j.bytes_total, j.file_path, j.error_code, j.error_detail,
-         j.attempts, j.position, b.output_dir, j.created_at, j.finished_at
+         j.attempts, j.position, b.output_dir, j.created_at, j.finished_at,
+         b.subtitles, j.subtitle_files, j.subtitle_error
   FROM jobs j JOIN batches b ON b.id = j.batch_id
 "#;
 
@@ -109,6 +116,9 @@ fn job_from_row(r: &Row) -> rusqlite::Result<Job> {
         output_dir: r.get(21)?,
         created_at: r.get(22)?,
         finished_at: r.get(23)?,
+        subtitles: r.get(24)?,
+        subtitle_files: r.get::<_, Option<String>>(25)?.and_then(|s| serde_json::from_str(&s).ok()),
+        subtitle_error: r.get(26)?,
     })
 }
 
@@ -120,6 +130,7 @@ pub struct NewBatch<'a> {
     pub output_dir: &'a str,
     pub preset: Preset,
     pub index_width: i64,
+    pub subtitles: bool,
 }
 
 /// Inserts a batch and its jobs in one transaction; returns the new job ids.
@@ -132,8 +143,8 @@ pub fn insert_batch(
     let batch_id = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
     tx.execute(
-        "INSERT INTO batches (id, source_url, platform, kind, title, output_dir, preset, index_width, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO batches (id, source_url, platform, kind, title, output_dir, preset, index_width, created_at, subtitles)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             batch_id,
             batch.source_url,
@@ -143,7 +154,8 @@ pub fn insert_batch(
             batch.output_dir,
             batch.preset.as_str(),
             batch.index_width,
-            now
+            now,
+            batch.subtitles
         ],
     )?;
     let mut pos: i64 = tx.query_row("SELECT COALESCE(MAX(position), 0) FROM jobs", [], |r| r.get(0))?;
@@ -241,6 +253,20 @@ pub fn finish(conn: &Connection, id: &str, file_path: Option<&str>, note: Option
         "UPDATE jobs SET status = 'done', progress = 1, file_path = ?2, error_code = NULL, error_detail = ?3,
                          finished_at = ?4 WHERE id = ?1",
         params![id, file_path, note, now_ms()],
+    )?;
+    Ok(())
+}
+
+pub fn set_subtitles(
+    conn: &Connection,
+    id: &str,
+    files: Option<&[crate::ytdlp::subs::SubtitleFile]>,
+    error: Option<&str>,
+) -> rusqlite::Result<()> {
+    let json = files.map(|f| serde_json::to_string(f).expect("subtitle list serializes"));
+    conn.execute(
+        "UPDATE jobs SET subtitle_files = ?2, subtitle_error = ?3 WHERE id = ?1",
+        params![id, json, error],
     )?;
     Ok(())
 }
@@ -360,6 +386,7 @@ mod tests {
             output_dir: "/tmp",
             preset: Preset::P720,
             index_width: 2,
+            subtitles: true,
         }
     }
 
@@ -388,6 +415,11 @@ mod tests {
         assert_eq!(list_jobs(&c, true).unwrap().len(), 1);
         assert_eq!(list_jobs(&c, false).unwrap().len(), 2);
 
+        assert!(next[0].subtitles);
+        assert_eq!(next[0].subtitle_files, None);
+        let files = vec![crate::ytdlp::subs::SubtitleFile { lang: "ar".into(), auto: false, path: "/tmp/a.ar.srt".into() }];
+        set_subtitles(&c, &ids[0], Some(&files), None).unwrap();
+        assert_eq!(get_job(&c, &ids[0]).unwrap().unwrap().subtitle_files, Some(files));
         let (done, ok, total) = batch_summary(&c, &next[0].batch_id).unwrap();
         assert!(!done);
         assert_eq!((ok, total), (1, 3));

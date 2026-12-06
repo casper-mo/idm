@@ -2,6 +2,7 @@
 
 use crate::ytdlp::args::Preset;
 use crate::ytdlp::errors::ErrorCode;
+use crate::ytdlp::subs::SubtitleFile;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +101,11 @@ pub struct Job {
     pub output_dir: String,
     pub created_at: i64,
     pub finished_at: Option<i64>,
+    /// Subtitles were requested for this download.
+    pub subtitles: bool,
+    /// None = not fetched (yet); Some(empty) = none available.
+    pub subtitle_files: Option<Vec<SubtitleFile>>,
+    pub subtitle_error: Option<String>,
 }
 
 /// One entry to enqueue (a single video, or one ticked playlist item).
@@ -122,6 +128,9 @@ fn default_concurrency() -> u32 {
 }
 fn default_true() -> bool {
     true
+}
+fn default_sub_langs() -> Vec<String> {
+    vec!["ar".into(), "en".into()]
 }
 fn default_language() -> String {
     "en".into()
@@ -150,6 +159,15 @@ pub struct Settings {
     pub auto_update_engine: bool,
     #[serde(default)]
     pub firefox_cookies: bool,
+    /// Download subtitles by default (the CC key can override per download).
+    #[serde(default = "default_true")]
+    pub subtitles: bool,
+    /// Wanted subtitle languages, in priority order.
+    #[serde(default = "default_sub_langs")]
+    pub subtitle_langs: Vec<String>,
+    /// Also put the subtitles inside the video file.
+    #[serde(default)]
+    pub embed_subtitles: bool,
     /// When yt-dlp was last checked for updates (ms since epoch).
     #[serde(default)]
     pub engine_last_check: Option<i64>,

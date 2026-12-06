@@ -50,13 +50,18 @@ impl Harness {
     }
 
     fn add(&self, url: &str) -> String {
+        self.add_with(url, Preset::BestCompat, Some(false))
+    }
+
+    fn add_with(&self, url: &str, preset: Preset, subtitles: Option<bool>) -> String {
         let req = AddBatchRequest {
             source_url: url.into(),
             output_dir: self.downloads(),
-            preset: Preset::BestCompat,
+            preset,
             kind: "single".into(),
             title: None,
             playlist_count: None,
+            subtitles,
             entries: vec![NewJob {
                 url: url.into(),
                 video_id: None,
@@ -153,6 +158,7 @@ fn playlist_goes_to_numbered_subfolder() {
         kind: "playlist".into(),
         title: Some("Test: List".into()),
         playlist_count: Some(2),
+        subtitles: Some(false),
         entries: vec![entry("aaa", 1), entry("bbb", 2)],
     };
     let ids = service::add_batch(&h.sched, &req).unwrap();
@@ -160,8 +166,9 @@ fn playlist_goes_to_numbered_subfolder() {
         h.wait_for(id, Status::Done, 20);
     }
     let folder = h.dir.join("downloads").join("Test List");
-    assert!(folder.join("01 - Title aaa [aaa].mp4").exists());
-    assert!(folder.join("02 - Title bbb [bbb].mp4").exists());
+    // Playlist items are unique by number, so no [id] in their names.
+    assert!(folder.join("01 - Title aaa.mp4").exists());
+    assert!(folder.join("02 - Title bbb.mp4").exists());
 }
 
 #[test]
@@ -236,4 +243,68 @@ fn settings_and_cookie_lookup_do_not_deadlock() {
     let conn = h.sched.db();
     let c = crate::cookies::for_platform(&conn, "instagram");
     assert_eq!(c, crate::ytdlp::args::Cookies::None);
+}
+
+fn wait_subs(h: &Harness, id: &str) -> Job {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let j = h.job(id);
+        if j.subtitle_files.is_some() || j.subtitle_error.is_some() {
+            return j;
+        }
+        assert!(Instant::now() < until, "subtitles never finished: {:?}", j.status);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn subtitles_uploaded_first_auto_only_in_spoken_language() {
+    let h = harness("subs");
+    let id = h.add_with("https://www.youtube.com/watch?v=sub1", Preset::BestCompat, Some(true));
+    h.wait_for(&id, Status::Done, 20);
+    let j = wait_subs(&h, &id);
+    let files = j.subtitle_files.expect("subtitles fetched");
+    let names: Vec<String> = files
+        .iter()
+        .map(|f| PathBuf::from(&f.path).file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    // Settings default to Arabic + English: uploaded ar, auto en (spoken language), never the fr translation.
+    assert_eq!(names, ["Title sub1 [sub1].ar.srt", "Title sub1 [sub1].en.auto.srt"]);
+    assert!(!files[0].auto && files[1].auto);
+    assert!(files.iter().all(|f| PathBuf::from(&f.path).is_file()));
+    assert!(j.subtitle_error.is_none());
+}
+
+#[test]
+fn no_subtitles_available_is_not_an_error() {
+    let h = harness("nosubs");
+    let id = h.add_with("https://www.youtube.com/watch?v=nosubs1", Preset::P720, Some(true));
+    h.wait_for(&id, Status::Done, 20);
+    let j = wait_subs(&h, &id);
+    assert_eq!(j.subtitle_files, Some(vec![]));
+    assert!(j.subtitle_error.is_none());
+}
+
+#[test]
+fn subtitle_failure_keeps_the_video_done() {
+    let h = harness("subsfail");
+    let id = h.add_with("https://www.youtube.com/watch?v=subsfail1", Preset::BestCompat, Some(true));
+    h.wait_for(&id, Status::Done, 20);
+    let j = wait_subs(&h, &id);
+    assert_eq!(j.status, Status::Done);
+    assert!(j.file_path.is_some());
+    assert!(j.subtitle_error.unwrap().contains("limiting"));
+}
+
+#[test]
+fn audio_and_cc_off_skip_subtitles() {
+    let h = harness("nocc");
+    let audio = h.add_with("https://www.youtube.com/watch?v=aud1", Preset::AudioMp3, Some(true));
+    let off = h.add_with("https://www.youtube.com/watch?v=off1", Preset::BestCompat, Some(false));
+    let a = h.wait_for(&audio, Status::Done, 20);
+    let o = h.wait_for(&off, Status::Done, 20);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!a.subtitles && !o.subtitles);
+    assert_eq!(h.job(&audio).subtitle_files, None);
+    assert_eq!(h.job(&off).subtitle_files, None);
 }

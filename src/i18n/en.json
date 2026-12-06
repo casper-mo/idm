@@ -150,5 +150,35 @@
     "network": "Network error",
     "disk": "Can't save",
     "unknown": "Failed"
+  },
+  "subs": {
+    "title": "Subtitles",
+    "enable": "Download subtitles with each video",
+    "enableHint": "Saved next to the video as “Video.ar.srt”, or “Video.en.auto.srt” for YouTube's auto-generated captions. Turn off for one download with the CC key.",
+    "languages": "Languages",
+    "rule": "For each language: subtitles uploaded by the creator are used first. YouTube's auto-generated captions are used only in the language the video is spoken in — never machine translations.",
+    "embed": "Also put the subtitles inside the video file",
+    "embedHint": "Handy for one-file playback; some TVs and Windows' default player ignore embedded subtitles, so the .srt files are kept too.",
+    "ccTitle": "Subtitles for this download ({{langs}})",
+    "audioNone": "Audio downloads don't include subtitles",
+    "unavailable": "Subtitles unavailable",
+    "retry": "Retry subtitles",
+    "fetching": "Getting subtitles…",
+    "none": "No subtitles in your languages",
+    "auto": "auto"
+  },
+  "langs": {
+    "ar": "Arabic",
+    "en": "English",
+    "fr": "French",
+    "de": "German",
+    "es": "Spanish",
+    "tr": "Turkish",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "ru": "Russian",
+    "ur": "Urdu",
+    "fa": "Persian",
+    "id": "Indonesian"
   }
 }

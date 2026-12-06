@@ -65,6 +65,13 @@ pub async fn cancel_job(sched: Sched<'_>, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn retry_subtitles(sched: Sched<'_>, id: String) -> Result<(), String> {
+    let s = sched.inner().clone();
+    tauri::async_runtime::spawn(s.fetch_subtitles(id));
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn remove_job(sched: Sched<'_>, id: String) -> Result<(), String> {
     sched.remove(&id)
 }
