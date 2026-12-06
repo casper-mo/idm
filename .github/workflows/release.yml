@@ -1,7 +1,9 @@
 # Builds the Windows installer and publishes a GitHub Release when you push
 # a version tag:   git tag v0.2.0 && git push origin v0.2.0
 #
-# Needs two repository secrets (Settings → Secrets and variables → Actions):
+# Works without any secrets: it builds and publishes the installer.
+# Once these two repository secrets exist (Settings → Secrets and variables →
+# Actions) it also publishes the signed files the in-app updater needs:
 #   TAURI_SIGNING_PRIVATE_KEY           contents of the private key file
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
 # See README → "Releases and auto-update".
@@ -38,6 +40,20 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-binaries.ps1
 
+      # Updater artifacts need the signing key; without it, build the installer only.
+      - name: Build options
+        id: opts
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            "args=--config src-tauri/tauri.release.conf.json" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "::notice::No updater signing key: publishing the installer without auto-update files."
+            "args=" >> $env:GITHUB_OUTPUT
+          }
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,8 +62,10 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: IDM ${{ github.ref_name }}
-          releaseBody: See the commits for what changed.
+          releaseBody: |
+            Download **IDM_${{ github.ref_name }}_x64-setup.exe** below and run it (installs for your user, no admin needed).
+            Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**.
           releaseDraft: false
           prerelease: false
-          # Adds the signed updater artifacts + latest.json the app checks.
-          args: --config src-tauri/tauri.release.conf.json
+          # With the key: adds the signed updater artifacts + latest.json the app checks.
+          args: ${{ steps.opts.outputs.args }}
