@@ -9,6 +9,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::start_download,
             commands::engine_status,
+            commands::open_file,
+            commands::reveal_in_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running IDM");

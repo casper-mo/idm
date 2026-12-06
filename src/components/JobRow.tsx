@@ -1,5 +1,5 @@
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { PRESETS, type ErrorCode } from "@/lib/api";
+import { useState } from "react";
+import { api, PRESETS, type ErrorCode } from "@/lib/api";
 import { cn, formatBytes, formatEta } from "@/lib/utils";
 import type { Job } from "@/stores/jobs";
 
@@ -23,6 +23,11 @@ const STATUS_TEXT: Record<Job["status"], string> = {
 export function JobRow({ job }: { job: Job }) {
   const pct = Math.round((job.fraction ?? 0) * 100);
   const preset = PRESETS.find((p) => p.value === job.preset)?.label;
+  const [actionError, setActionError] = useState<string | null>(null);
+  const run = (p: Promise<void>) => {
+    setActionError(null);
+    p.catch((e) => setActionError(String(e)));
+  };
   const active = job.status === "starting" || job.status === "downloading" || job.status === "merging";
 
   return (
@@ -39,10 +44,10 @@ export function JobRow({ job }: { job: Job }) {
         </div>
         {job.status === "done" && job.filePath && (
           <div className="flex shrink-0 gap-2 text-sm">
-            <button className="text-blue-600 hover:underline" onClick={() => openPath(job.filePath!)}>
+            <button className="text-blue-600 hover:underline" onClick={() => run(api.openFile(job.filePath!))}>
               Open
             </button>
-            <button className="text-blue-600 hover:underline" onClick={() => revealItemInDir(job.filePath!)}>
+            <button className="text-blue-600 hover:underline" onClick={() => run(api.revealInFolder(job.filePath!))}>
               Show in folder
             </button>
           </div>
@@ -71,6 +76,8 @@ export function JobRow({ job }: { job: Job }) {
           )}
         </div>
       )}
+
+      {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}
 
       {job.status === "failed" && (
         <div className="mt-2 text-sm text-red-700 dark:text-red-300">

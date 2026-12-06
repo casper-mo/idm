@@ -5,6 +5,7 @@ use crate::ytdlp::{self, args::{download_args, DownloadRequest, Preset}};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::AppHandle;
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub async fn start_download(
@@ -75,4 +76,25 @@ pub async fn engine_status() -> Result<EngineStatus, String> {
         Err(_) => None,
     };
     Ok(EngineStatus { ytdlp_version, ffmpeg_version, bin_dir: bin_dir.display().to_string() })
+}
+
+/// Opens a downloaded file with its default app. Done in Rust (not via the
+/// opener JS API) so the webview never needs a broad "open any path" scope.
+#[tauri::command]
+pub fn open_file(app: AppHandle, path: String) -> Result<(), String> {
+    if !PathBuf::from(&path).is_file() {
+        return Err(format!("File not found: {path}"));
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_in_folder(app: AppHandle, path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("File not found: {path}"));
+    }
+    app.opener().reveal_item_in_dir(p).map_err(|e| e.to_string())
 }

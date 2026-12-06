@@ -52,6 +52,8 @@ export const api = {
   startDownload: (url: string, outputDir: string, preset: Preset) =>
     invoke<string>("start_download", { url, outputDir, preset }),
   engineStatus: () => invoke<EngineStatus>("engine_status"),
+  openFile: (path: string) => invoke<void>("open_file", { path }),
+  revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
   onProgress: (cb: (e: ProgressEvent) => void): Promise<UnlistenFn> =>
     listen<ProgressEvent>("job:progress", (e) => cb(e.payload)),
   onStatus: (cb: (e: StatusEvent) => void): Promise<UnlistenFn> =>
