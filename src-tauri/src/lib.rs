@@ -7,6 +7,9 @@ mod notify;
 mod scheduler;
 mod service;
 mod tray;
+
+#[cfg(test)]
+mod integration_tests;
 mod ytdlp;
 
 use model::Status;
