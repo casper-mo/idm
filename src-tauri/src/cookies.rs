@@ -1,7 +1,6 @@
 //! Imported cookies.txt files, one per platform, kept in the app data folder.
 
 use crate::db;
-use crate::model::Settings;
 use crate::ytdlp::args::Cookies;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
@@ -13,11 +12,15 @@ const FIREFOX_PLATFORMS: [&str; 3] = ["facebook", "instagram", "tiktok"];
 
 /// Cookies to use for a link on `platform`: an imported file wins, then
 /// Firefox (if enabled), else none.
-pub fn for_platform(conn: &Connection, settings: &Settings, platform: &str) -> Cookies {
+///
+/// Takes the already-locked connection and reads settings through it, so
+/// callers lock the database exactly once (locking it twice in one
+/// expression deadlocked the app).
+pub fn for_platform(conn: &Connection, platform: &str) -> Cookies {
     if let Some(p) = db::cookie_path(conn, platform).map(PathBuf::from).filter(|p| p.is_file()) {
         return Cookies::File(p);
     }
-    if settings.firefox_cookies && FIREFOX_PLATFORMS.contains(&platform) {
+    if db::load_settings(conn).firefox_cookies && FIREFOX_PLATFORMS.contains(&platform) {
         return Cookies::Firefox;
     }
     Cookies::None

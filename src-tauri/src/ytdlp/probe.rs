@@ -32,11 +32,15 @@ pub struct ProbeResult {
     pub target_dir: String,
 }
 
-pub fn probe_args(url: &str, cookies: &super::args::Cookies) -> Vec<String> {
+/// `no_playlist`: read only the video of a `watch?v=…&list=…` link.
+pub fn probe_args(url: &str, cookies: &super::args::Cookies, no_playlist: bool) -> Vec<String> {
     let mut args: Vec<String> = ["--flat-playlist", "-J", "--no-warnings", "--encoding", "utf-8"]
         .iter()
         .map(|s| s.to_string())
         .collect();
+    if no_playlist {
+        args.push("--no-playlist".into());
+    }
     args.extend(cookies.args());
     args.push("--".into());
     args.push(url.to_string());

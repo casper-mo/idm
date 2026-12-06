@@ -2,7 +2,11 @@
 //! concurrency limit, runs one yt-dlp process per job, writes every state
 //! change to SQLite and tells the UI through events. React only mirrors it.
 //!
-//! Lock order, to avoid deadlocks: `running` before `db`, never the reverse.
+//! Locking rules (a broken one froze the app):
+//! - never lock `db` twice in one expression (`self.db()` + `self.settings()`)
+//! - lock order is `running` → `backoff` → `db`, never the reverse
+//! - never talk to the window (focus, notifications) while holding a lock:
+//!   that waits for the UI thread, which may be waiting for the same lock
 
 use crate::model::{Job, Settings, Status};
 use crate::{cookies, db, notify};
@@ -19,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::Notify;
 
 pub const EVT_JOB: &str = "job:updated";
@@ -61,8 +65,8 @@ struct Outcome {
     stderr: String,
 }
 
-pub struct Scheduler {
-    app: AppHandle,
+pub struct Scheduler<R: Runtime = tauri::Wry> {
+    app: AppHandle<R>,
     data_dir: PathBuf,
     db: Mutex<Connection>,
     running: Mutex<HashMap<String, Running>>,
@@ -75,8 +79,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-impl Scheduler {
-    pub fn new(app: AppHandle, data_dir: PathBuf, conn: Connection) -> Arc<Self> {
+impl<R: Runtime> Scheduler<R> {
+    pub fn new(app: AppHandle<R>, data_dir: PathBuf, conn: Connection) -> Arc<Self> {
         Arc::new(Self {
             app,
             data_dir,
@@ -132,27 +136,33 @@ impl Scheduler {
 
     fn fill_slots(self: &Arc<Self>) {
         let settings = self.settings();
-        let mut running = lock(&self.running);
-        let free = settings.concurrency().saturating_sub(running.len());
-        if free == 0 {
-            return;
-        }
-        let mut skip: Vec<String> = running.keys().cloned().collect();
-        {
-            let mut backoff = lock(&self.backoff);
-            backoff.retain(|_, until| *until > Instant::now());
-            skip.extend(backoff.keys().cloned());
-        }
-        let next = match db::next_queued(&self.db(), free, &skip) {
-            Ok(n) => n,
-            Err(e) => {
-                eprintln!("[idm] next_queued failed: {e}");
+        let started: Vec<Job> = {
+            let mut running = lock(&self.running);
+            let free = settings.concurrency().saturating_sub(running.len());
+            if free == 0 {
                 return;
             }
-        };
-        for job in next {
-            running.insert(job.id.clone(), Running::default());
-            let _ = db::start_attempt(&self.db(), &job.id);
+            let mut skip: Vec<String> = running.keys().cloned().collect();
+            {
+                let mut backoff = lock(&self.backoff);
+                backoff.retain(|_, until| *until > Instant::now());
+                skip.extend(backoff.keys().cloned());
+            }
+            let conn = self.db();
+            let next = match db::next_queued(&conn, free, &skip) {
+                Ok(n) => n,
+                Err(e) => {
+                    eprintln!("[idm] next_queued failed: {e}");
+                    return;
+                }
+            };
+            for job in &next {
+                running.insert(job.id.clone(), Running::default());
+                let _ = db::start_attempt(&conn, &job.id);
+            }
+            next
+        }; // locks released before emitting / spawning
+        for job in started {
             self.emit_job(&job.id);
             tauri::async_runtime::spawn(self.clone().run_job(job, settings.clone()));
         }
@@ -298,11 +308,12 @@ impl Scheduler {
             }
         }
         self.emit_job(&id);
-        {
+        let pending = {
             let conn = self.db();
-            if let Ok(Some(j)) = db::get_job(&conn, &id) {
-                notify::batch_finished(&self.app, &conn, &j);
-            }
+            db::get_job(&conn, &id).ok().flatten().and_then(|j| notify::batch_finished(&conn, &j))
+        };
+        if let Some(n) = pending {
+            notify::show(&self.app, n);
         }
         self.wake();
     }
@@ -316,7 +327,7 @@ impl Scheduler {
         let output_dir = PathBuf::from(&job.output_dir);
         std::fs::create_dir_all(&output_dir)
             .map_err(|e| format!("Permission denied: can't create {} ({e})", output_dir.display()))?;
-        let cookies = cookies::for_platform(&self.db(), &self.settings(), &job.platform);
+        let cookies = cookies::for_platform(&self.db(), &job.platform);
         let index_prefix = job
             .playlist_index
             .map(|i| format!("{:0width$} - ", i, width = job.index_width.max(2) as usize));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { videoDir } from "@tauri-apps/api/path";
@@ -16,6 +16,10 @@ export function AddBar() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [probe, setProbe] = useState<{ url: string; result: ProbeResult } | null>(null);
+  // Each read gets an id; a result that arrives after Cancel (or after a newer
+  // read started) is ignored.
+  const requestId = useRef(0);
+  const handledToken = useRef(0);
 
   const folder = settings?.outputDir ?? "";
   const defaultPreset = settings?.defaultPreset ?? "best_compat";
@@ -34,23 +38,35 @@ export function AddBar() {
     async (link: string) => {
       link = link.trim();
       if (!link || !folder) return;
+      const myId = ++requestId.current;
       setError(null);
+      setProbe(null);
       setBusy(true);
       try {
-        setProbe({ url: link, result: await api.probeUrl(link, folder) });
+        const result = await api.probeUrl(link, folder);
+        if (myId === requestId.current) setProbe({ url: link, result });
       } catch (err) {
-        setError(String(err));
+        if (myId === requestId.current) setError(String(err));
       } finally {
-        setBusy(false);
+        if (myId === requestId.current) setBusy(false);
       }
     },
     [folder],
   );
 
-  // The clipboard banner asks for an immediate fetch.
+  // The clipboard banner asks for an immediate fetch. Handle each request
+  // once (fetchLink changes identity when the folder changes).
   useEffect(() => {
-    if (fetchToken > 0) void fetchLink(useDraft.getState().url);
+    if (fetchToken > handledToken.current) {
+      handledToken.current = fetchToken;
+      void fetchLink(useDraft.getState().url);
+    }
   }, [fetchToken, fetchLink]);
+
+  function cancelRead() {
+    requestId.current++;
+    setBusy(false);
+  }
 
   async function chooseFolder() {
     const picked = await open({ directory: true, defaultPath: folder || undefined });
@@ -138,6 +154,16 @@ export function AddBar() {
           {folder || t("add.noFolder")}
         </span>
       </div>
+
+      {busy && (
+        <p className="flex items-center gap-3 text-sm text-neutral-500">
+          <span className="size-3 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+          <span className="flex-1">{t("add.readingHint")}</span>
+          <button type="button" className={linkBtn} onClick={cancelRead}>
+            {t("preview.cancel")}
+          </button>
+        </p>
+      )}
 
       {error && <p className={`${errorBox} whitespace-pre-line`}>{error}</p>}
 

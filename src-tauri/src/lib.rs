@@ -5,6 +5,7 @@ mod engine;
 mod model;
 mod notify;
 mod scheduler;
+mod service;
 mod tray;
 mod ytdlp;
 

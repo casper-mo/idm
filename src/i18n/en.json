@@ -11,7 +11,8 @@
     "chooseFolder": "Choose folder…",
     "noFolder": "No folder selected",
     "presetTitle": "Quality for this download",
-    "makeDefault": "Make default"
+    "makeDefault": "Make default",
+    "readingHint": "Reading the link… big playlists can take up to a minute."
   },
   "presets": {
     "best_compat": "Best (compatible MP4)",
