@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { videoDir } from "@tauri-apps/api/path";
-import { api, PRESETS, type Preset, type ProbeResult } from "@/lib/api";
+import { api, PRESET_SHORT, PRESETS, type Preset, type ProbeResult } from "@/lib/api";
 import { useSettings } from "@/stores/settings";
 import { useDraft } from "@/stores/draft";
 import { Preview } from "@/components/Preview";
-import { errorBox, field, linkBtn, primaryBtn, secondaryBtn } from "@/components/ui";
+import { Meter } from "@/components/deck/Meter";
+import { PlayIcon } from "@/components/deck/Icons";
+import { cn } from "@/lib/utils";
 
 export function AddBar() {
   const { t } = useTranslation();
@@ -111,61 +113,75 @@ export function AddBar() {
           e.preventDefault();
           void fetchLink(url);
         }}
-        className="flex gap-2"
+        className="flex gap-3"
       >
-        <input
-          className={`${field} flex-1`}
-          placeholder={t("add.placeholder")}
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value);
-            setProbe(null);
-          }}
-          autoFocus
-          dir="ltr"
-        />
-        <button type="submit" disabled={busy || !url.trim() || !folder} className={`${primaryBtn} min-w-24`}>
+        <label className="lcd flex flex-1 items-center px-4 py-3.5" dir="ltr">
+          <span className="sr-only">{t("add.link")}</span>
+          <input
+            className="lcd-input"
+            placeholder={t("add.placeholder")}
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setProbe(null);
+            }}
+            autoFocus
+            spellCheck={false}
+          />
+        </label>
+        <button type="submit" disabled={busy || !url.trim() || !folder} className="key key-go min-w-28 px-5 text-[13px]">
+          <PlayIcon />
           {busy ? t("add.reading") : t("add.fetch")}
         </button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <select
-          className={field}
-          value={activePreset}
-          onChange={(e) => setPreset(e.target.value as Preset)}
-          title={t("add.presetTitle")}
-        >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={t("add.quality")}>
+          <span className="engrave me-2">{t("add.quality")}</span>
           {PRESETS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {t(`presets.${p.value}`)}
-            </option>
+            <button
+              key={p.value}
+              role="radio"
+              aria-checked={activePreset === p.value}
+              title={t(`presets.${p.value}`)}
+              className={cn("key min-h-7 px-2.5 normal-case", activePreset === p.value && "key-on")}
+              onClick={() => setPreset(p.value)}
+            >
+              <span dir="ltr">{PRESET_SHORT[p.value]}</span>
+            </button>
           ))}
-        </select>
-        {activePreset !== defaultPreset && (
-          <button type="button" className={`${linkBtn} text-xs`} onClick={() => update({ defaultPreset: activePreset })}>
-            {t("add.makeDefault")}
+          {activePreset !== defaultPreset && (
+            <button className="engrave ms-2 underline underline-offset-4" onClick={() => update({ defaultPreset: activePreset })}>
+              {t("add.makeDefault")}
+            </button>
+          )}
+        </div>
+        <div className="ms-auto flex min-w-0 items-center gap-3">
+          <span className="engrave">{t("add.saveTo")}</span>
+          <span className="min-w-0 truncate font-read text-[13px]" dir="ltr" title={folder}>
+            {folder || t("add.noFolder")}
+          </span>
+          <button className="key" onClick={chooseFolder}>
+            {t("add.change")}
           </button>
-        )}
-        <button type="button" onClick={chooseFolder} className={secondaryBtn}>
-          {t("add.chooseFolder")}
-        </button>
-        <span className="min-w-0 flex-1 truncate text-neutral-500" title={folder} dir="ltr">
-          {folder || t("add.noFolder")}
-        </span>
+        </div>
       </div>
 
       {busy && (
-        <p className="flex items-center gap-3 text-sm text-neutral-500">
-          <span className="size-3 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+        <div className="lcd flex items-center gap-4 px-3 py-2 text-[13px]">
+          <Meter fraction={null} className="w-40" />
           <span className="flex-1">{t("add.readingHint")}</span>
-          <button type="button" className={linkBtn} onClick={cancelRead}>
+          <button className="key" onClick={cancelRead}>
             {t("preview.cancel")}
           </button>
-        </p>
+        </div>
       )}
 
-      {error && <p className={`${errorBox} whitespace-pre-line`}>{error}</p>}
+      {error && (
+        <p className="lcd whitespace-pre-line px-3 py-2 text-[13px]" style={{ color: "var(--fault)", textShadow: "none" }} role="alert">
+          {error}
+        </p>
+      )}
 
       {probe && <Preview result={probe.result} onConfirm={confirm} onCancel={() => setProbe(null)} />}
     </div>

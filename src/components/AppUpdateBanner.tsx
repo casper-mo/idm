@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { linkBtn } from "@/components/ui";
 
 /**
  * Checks GitHub Releases for a newer IDM once per launch (installed builds
@@ -25,11 +24,12 @@ export function AppUpdateBanner() {
   if (!update) return null;
 
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-green-50 px-3 py-2 text-sm dark:bg-green-950">
+    <div className="lcd flex items-center gap-3 px-3 py-2 text-[13px] text-[var(--ok)] [text-shadow:none]">
+      <span className="lamp lamp-ok" aria-hidden />
       <span className="flex-1">{t("appUpdate.available", { version: update.version })}</span>
-      {error && <span className="text-red-600">{error}</span>}
+      {error && <span className="text-[var(--fault)]">{error}</span>}
       <button
-        className={`${linkBtn} font-medium`}
+        className="key key-go"
         disabled={installing}
         onClick={async () => {
           setInstalling(true);
@@ -45,7 +45,7 @@ export function AppUpdateBanner() {
         {installing ? t("appUpdate.installing") : t("appUpdate.install")}
       </button>
       {!installing && (
-        <button className="text-neutral-500 hover:underline" onClick={() => setUpdate(null)}>
+        <button className="key" onClick={() => setUpdate(null)}>
           {t("appUpdate.later")}
         </button>
       )}

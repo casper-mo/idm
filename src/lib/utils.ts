@@ -32,3 +32,14 @@ export function formatDuration(s: number | null | undefined): string {
   const sec = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+
+const ARABIC = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+
+/**
+ * Direction for a user-supplied title. Titles like "React من الصفر — الدرس ١٠"
+ * start with a Latin word but are Arabic sentences; `dir="auto"` would pick
+ * LTR from the first letter and scramble them, so any Arabic script means RTL.
+ */
+export function textDir(text: string | null | undefined): "rtl" | "ltr" {
+  return text && ARABIC.test(text) ? "rtl" : "ltr";
+}

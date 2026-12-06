@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProbeResult } from "@/lib/api";
-import { cn, formatDuration } from "@/lib/utils";
-import { linkBtn, primaryBtn } from "@/components/ui";
+import { formatDuration, textDir } from "@/lib/utils";
 
 interface Props {
   result: ProbeResult;
@@ -20,6 +19,7 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
   const [selected, setSelected] = useState<Set<number>>(initial);
   const [busy, setBusy] = useState(false);
   const isPlaylist = result.kind === "playlist";
+  const done = result.entries.filter((e) => e.alreadyDownloaded).length;
 
   const toggle = (i: number) =>
     setSelected((s) => {
@@ -29,16 +29,17 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
       return next;
     });
 
-  const done = result.entries.filter((e) => e.alreadyDownloaded).length;
-
   return (
-    <div className="rounded-xl border border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950">
-      <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+    <section className="overflow-hidden rounded-[10px] bg-[var(--glass)] shadow-[inset_0_2px_6px_rgba(0,0,0,.7)]">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">
-            {isPlaylist ? (result.title ?? t("preview.playlist")) : (result.entries[0]?.title ?? t("preview.video"))}
+          <p className="truncate font-semibold text-white">
+            {(() => {
+              const name = isPlaylist ? (result.title ?? t("preview.playlist")) : (result.entries[0]?.title ?? t("preview.video"));
+              return <bdi dir={textDir(name)}>{name}</bdi>;
+            })()}
           </p>
-          <p className="truncate text-xs text-neutral-500" title={result.targetDir}>
+          <p className="truncate font-read text-xs text-[var(--amber)]">
             {isPlaylist && (
               <>
                 {t("preview.videos", { count: result.entries.length })}
@@ -46,23 +47,24 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
                 {" · "}
               </>
             )}
-            <span dir="ltr">{result.targetDir}</span>
+            <bdi dir="ltr">{result.targetDir}</bdi>
           </p>
         </div>
         {isPlaylist && (
-          <div className="flex gap-2 text-xs">
-            <button className={linkBtn} onClick={() => setSelected(new Set(result.entries.map((_, i) => i)))}>
+          <div className="flex gap-1">
+            <button className="key min-h-7" onClick={() => setSelected(new Set(result.entries.map((_, i) => i)))}>
               {t("preview.all")}
             </button>
-            <button className={linkBtn} onClick={() => setSelected(new Set())}>
+            <button className="key min-h-7" onClick={() => setSelected(new Set())}>
               {t("preview.none")}
             </button>
           </div>
         )}
-        <button onClick={onCancel} className="text-sm text-neutral-500 hover:underline">
+        <button className="key" onClick={onCancel}>
           {t("preview.cancel")}
         </button>
         <button
+          className="key key-go px-4"
           disabled={busy || selected.size === 0}
           onClick={async () => {
             setBusy(true);
@@ -72,45 +74,37 @@ export function Preview({ result, onConfirm, onCancel }: Props) {
               setBusy(false);
             }
           }}
-          className={primaryBtn}
         >
           {isPlaylist ? t("preview.downloadN", { count: selected.size }) : t("preview.download")}
         </button>
       </div>
 
-      <ul className={cn("divide-y divide-neutral-200 dark:divide-neutral-800", isPlaylist && "max-h-72 overflow-y-auto")}>
+      <ul className={isPlaylist ? "scroll-quiet max-h-64 overflow-y-auto" : undefined}>
         {result.entries.map((e, i) => (
-          <li key={`${e.videoId ?? e.url}-${i}`}>
-            <label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-white dark:hover:bg-neutral-900">
-              {isPlaylist && (
-                <input
-                  type="checkbox"
-                  checked={selected.has(i)}
-                  onChange={() => toggle(i)}
-                  className="size-4 accent-blue-600"
-                />
-              )}
+          <li key={`${e.videoId ?? e.url}-${i}`} className="border-b border-white/5 last:border-0">
+            <label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-white/5">
+              {isPlaylist && <input type="checkbox" className="led-check" checked={selected.has(i)} onChange={() => toggle(i)} />}
               {e.thumbnailUrl ? (
-                <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded object-cover" />
+                <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-9 w-16 shrink-0 rounded object-cover opacity-90" />
               ) : (
-                <div className="h-10 w-16 shrink-0 rounded bg-neutral-200 dark:bg-neutral-800" />
+                <div className="h-9 w-16 shrink-0 rounded bg-white/10" />
               )}
-              <span className="min-w-0 flex-1 truncate text-sm" title={e.title ?? e.url}>
-                {e.playlistIndex != null && <span className="text-neutral-400 tabular-nums">{e.playlistIndex}. </span>}
-                <bdi>{e.title ?? e.url}</bdi>
+              <span className="min-w-0 flex-1 truncate text-sm text-white/90" title={e.title ?? e.url}>
+                {e.playlistIndex != null && (
+                  <span className="font-read text-[var(--amber)]">{String(e.playlistIndex).padStart(2, "0")} </span>
+                )}
+                <bdi dir={textDir(e.title)}>{e.title ?? e.url}</bdi>
               </span>
               {e.alreadyDownloaded && (
-                <span className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-950 dark:text-green-300">
-                  {t("preview.already")}
-                </span>
+                <span className="shrink-0 font-read text-xs text-[var(--ok)]">{t("preview.already")}</span>
               )}
-              <span className="shrink-0 text-xs text-neutral-500 tabular-nums" dir="ltr">
+              <span className="shrink-0 font-read text-xs text-[var(--amber)]" dir="ltr">
                 {formatDuration(e.durationS)}
               </span>
             </label>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { sortedJobs, useJobs } from "@/stores/jobs";
 import { JobRow } from "@/components/JobRow";
-import { linkBtn } from "@/components/ui";
+import { PauseIcon, PlayIcon } from "@/components/deck/Icons";
 
 export function QueueTab() {
   const { t } = useTranslation();
@@ -14,27 +14,29 @@ export function QueueTab() {
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-end gap-4 text-xs">
-        {anyRunning && (
-          <button onClick={() => api.pauseAll()} className={linkBtn}>
-            {t("queue.pauseAll")}
-          </button>
-        )}
-        {anyPaused && (
-          <button onClick={() => api.resumeAll()} className={linkBtn}>
-            {t("queue.resumeAll")}
-          </button>
-        )}
-        {anyFinished && (
-          <button onClick={clearFinished} className="text-neutral-500 hover:underline">
-            {t("queue.clearFinished")}
-          </button>
-        )}
-      </div>
+      {(anyRunning || anyPaused || anyFinished) && (
+        <div className="mb-2.5 flex justify-end gap-2">
+          {anyRunning && (
+            <button className="key" onClick={() => api.pauseAll()}>
+              <PauseIcon /> {t("queue.pauseAll")}
+            </button>
+          )}
+          {anyPaused && (
+            <button className="key" onClick={() => api.resumeAll()}>
+              <PlayIcon /> {t("queue.resumeAll")}
+            </button>
+          )}
+          {anyFinished && (
+            <button className="key" onClick={clearFinished}>
+              {t("queue.clearFinished")}
+            </button>
+          )}
+        </div>
+      )}
       {list.length === 0 ? (
-        <p className="mt-16 text-center text-sm text-neutral-500">{t("queue.empty")}</p>
+        <div className="lcd mx-auto mt-14 max-w-md px-5 py-4 text-center text-sm">{t("queue.empty")}</div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="flex flex-col gap-2.5">
           {list.map((j) => (
             <JobRow key={j.id} job={j} live={live[j.id]} />
           ))}

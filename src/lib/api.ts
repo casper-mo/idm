@@ -14,6 +14,16 @@ export const PRESETS: { value: Preset; label: string }[] = [
   { value: "audio_mp3", label: "Audio only (MP3)" },
 ];
 
+/** Short labels for keys and the engraved subtitle line. */
+export const PRESET_SHORT: Record<Preset, string> = {
+  best_compat: "BEST MP4",
+  max: "4K",
+  p1080: "1080p",
+  p720: "720p",
+  p480: "480p",
+  audio_mp3: "MP3",
+};
+
 export type JobStatus =
   | "queued"
   | "downloading"

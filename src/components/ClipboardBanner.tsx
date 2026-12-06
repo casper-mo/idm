@@ -43,13 +43,14 @@ export function ClipboardBanner() {
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-blue-50 px-3 py-2 text-sm dark:bg-blue-950">
-      <span className="shrink-0 font-medium">{t("clipboard.found")}</span>
-      <span className="min-w-0 flex-1 truncate text-neutral-500" dir="ltr">
+    <div className="lcd flex items-center gap-3 px-3 py-2 text-[13px]">
+      <span className="lamp lamp-amber" aria-hidden />
+      <span className="shrink-0">{t("clipboard.found")}</span>
+      <span className="min-w-0 flex-1 truncate opacity-75" dir="ltr">
         {offer}
       </span>
       <button
-        className="shrink-0 font-medium text-blue-600 hover:underline"
+        className="key key-go"
         onClick={() => {
           useAndFetch(offer);
           close();
@@ -57,7 +58,7 @@ export function ClipboardBanner() {
       >
         {t("clipboard.use")}
       </button>
-      <button className="shrink-0 text-neutral-500 hover:underline" onClick={close}>
+      <button className="key" onClick={close}>
         {t("clipboard.dismiss")}
       </button>
     </div>

@@ -1,13 +1,23 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Job } from "@/lib/api";
-import { cn, formatBytes, formatEta } from "@/lib/utils";
+import { api, PRESET_SHORT, type Job } from "@/lib/api";
+import { cn, formatBytes, formatEta, textDir } from "@/lib/utils";
 import type { Live } from "@/stores/jobs";
 import { useEngine } from "@/stores/engine";
-import { card } from "@/components/ui";
+import { Meter } from "@/components/deck/Meter";
+import { CloseIcon, PauseIcon, PlayIcon, RetryIcon, StopIcon } from "@/components/deck/Icons";
 
-const btn = "rounded-md px-2 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const LAMP: Record<Job["status"], string> = {
+  queued: "",
+  downloading: "lamp-rec",
+  merging: "lamp-rec",
+  paused: "lamp-amber",
+  done: "lamp-ok",
+  failed: "lamp-fault",
+  canceled: "",
+};
 
+/** One "tape slot": status lamp, title, LED meter with readout, transport keys. */
 export function JobRow({ job, live }: { job: Job; live?: Live }) {
   const { t } = useTranslation();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -17,133 +27,146 @@ export function JobRow({ job, live }: { job: Job; live?: Live }) {
     p.catch((e) => setActionError(String(e)));
   };
 
-  const fraction = live?.fraction ?? job.progress;
-  const pct = Math.round(fraction * 100);
   const active = job.status === "downloading" || job.status === "merging";
-  const showBar = active || job.status === "paused" || job.status === "queued";
+  const fraction = job.status === "done" ? 1 : (live?.fraction ?? job.progress);
+  const pct = Math.round(fraction * 100);
   const size = live?.totalBytes ?? job.bytesTotal;
   const eta = formatEta(live?.etaS);
 
+  const sub = [
+    t(`platforms.${job.platform}`, { defaultValue: job.platform }),
+    job.batchKind === "playlist" ? t("job.playlistItem", { n: job.playlistIndex ?? "" }) : null,
+    PRESET_SHORT[job.preset],
+    size ? formatBytes(size) : null,
+  ].filter(Boolean);
+
+  // Left half of the LCD readout, right half.
+  let left: string;
+  let right = "";
+  let variant: "amber" | "ok" | "fault" = "amber";
+  switch (job.status) {
+    case "downloading":
+      left = `${pct}%`;
+      right = [live?.speedBps ? `${formatBytes(live.speedBps)}/s` : null, eta || null].filter(Boolean).join(" · ");
+      break;
+    case "merging":
+      left = t("status.merging");
+      break;
+    case "paused":
+      left = `${pct}% · ${t("status.paused")}`;
+      break;
+    case "queued":
+      left = t("status.queued");
+      right = job.errorDetail ?? "";
+      break;
+    case "done":
+      left = job.filePath ? t("status.done") : t("job.alreadyDownloaded");
+      right = size ? formatBytes(size) : "";
+      variant = "ok";
+      break;
+    case "failed":
+      left = t(`errorsShort.${job.errorCode ?? "unknown"}`);
+      variant = "fault";
+      break;
+    default:
+      left = t("status.canceled");
+  }
+
   return (
-    <li className={`${card} p-4`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          {job.thumbnailUrl && (
-            <img src={job.thumbnailUrl} alt="" className="h-10 w-16 shrink-0 rounded object-cover" loading="lazy" />
-          )}
-          <div className="min-w-0">
-            <p className="truncate font-medium" title={job.title ?? job.url}>
-              <bdi>{job.title ?? job.url}</bdi>
-            </p>
-            <p className="mt-0.5 truncate text-xs text-neutral-500">
-              {t(`status.${job.status}`)} · {t(`presets.${job.preset}`)}
-              {size ? ` · ${formatBytes(size)}` : ""}
-              {job.batchKind === "playlist" && (
-                <>
-                  {" · "}
-                  <bdi>{job.batchTitle ?? t("preview.playlist")}</bdi> #{job.playlistIndex ?? ""}
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 gap-1 text-blue-600 dark:text-blue-400">
-          {active && (
-            <button className={btn} onClick={() => run(api.pauseJob(job.id))}>
-              {t("job.pause")}
-            </button>
-          )}
-          {job.status === "paused" && (
-            <button className={btn} onClick={() => run(api.resumeJob(job.id))}>
-              {t("job.resume")}
-            </button>
-          )}
-          {(job.status === "failed" || job.status === "canceled") && (
-            <button className={btn} onClick={() => run(api.retryJob(job.id))}>
-              {t("job.retry")}
-            </button>
-          )}
-          {job.status === "done" && !job.filePath && (
-            <span className="px-2 py-1 text-xs text-neutral-500">{t("job.alreadyDownloaded")}</span>
-          )}
-          {job.status === "done" && job.filePath && (
-            <>
-              <button className={btn} onClick={() => run(api.openFile(job.id))}>
-                {t("job.open")}
-              </button>
-              <button className={btn} onClick={() => run(api.revealInFolder(job.id))}>
-                {t("job.showInFolder")}
-              </button>
-            </>
-          )}
-          {(active || job.status === "queued" || job.status === "paused") && (
-            <button className={cn(btn, "text-neutral-500")} onClick={() => run(api.cancelJob(job.id))}>
-              {t("job.cancel")}
-            </button>
-          )}
-          {(job.status === "failed" || job.status === "canceled" || job.status === "done") && (
-            <button className={cn(btn, "text-neutral-500")} onClick={() => run(api.removeJob(job.id))}>
-              {t("job.remove")}
-            </button>
+    <li className="plate grid grid-cols-[14px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[14px_minmax(0,1fr)_240px_auto]">
+      <span className={cn("lamp", LAMP[job.status])} aria-hidden />
+
+      <div className="min-w-0">
+        <p className="truncate text-[14px] font-semibold" title={job.title ?? job.url}>
+          <bdi dir={textDir(job.title)}>{job.title ?? job.url}</bdi>
+        </p>
+        <p className="engrave mt-0.5 truncate">{sub.join(" · ")}</p>
+      </div>
+
+      <div
+        className={cn(
+          "lcd col-start-2 px-2 py-1.5 md:col-start-auto",
+          variant === "fault" && "text-[var(--fault)] [text-shadow:none]",
+          variant === "ok" && "text-[var(--ok)] [text-shadow:none]",
+        )}
+      >
+        <Meter fraction={job.status === "merging" ? null : fraction} variant={variant} />
+        <div className="mt-1 flex justify-between gap-2 text-xs">
+          <span className="truncate" title={left}>
+            {left}
+          </span>
+          {right && (
+            <span className="shrink-0 truncate" dir="ltr">
+              {right}
+            </span>
           )}
         </div>
       </div>
 
-      {showBar && (
-        <div className="mt-3">
-          <div className="h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-            <div
-              className={cn(
-                "h-full rounded-full transition-[width] duration-200",
-                active ? "bg-blue-600" : "bg-neutral-400",
-                job.status === "merging" && "animate-pulse",
-              )}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          {job.status === "downloading" && (
-            <p className="mt-1 flex justify-between text-xs text-neutral-500 tabular-nums">
-              <span>{pct}%</span>
-              <span>
-                {live?.speedBps ? <span dir="ltr">{formatBytes(live.speedBps)}/s</span> : null}
-                {eta && ` · ${t("job.left", { time: eta })}`}
-              </span>
-            </p>
-          )}
-        </div>
-      )}
-
-      {job.status === "queued" && job.errorDetail && (
-        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{job.errorDetail}</p>
-      )}
-
-      {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}
+      <div className="col-start-2 flex justify-end gap-1.5 md:col-start-auto">
+        {active && (
+          <button className="key key-icon" onClick={() => run(api.pauseJob(job.id))} title={t("job.pause")} aria-label={t("job.pause")}>
+            <PauseIcon />
+          </button>
+        )}
+        {job.status === "paused" && (
+          <button className="key key-icon" onClick={() => run(api.resumeJob(job.id))} title={t("job.resume")} aria-label={t("job.resume")}>
+            <PlayIcon />
+          </button>
+        )}
+        {(job.status === "failed" || job.status === "canceled") && (
+          <button className="key key-icon" onClick={() => run(api.retryJob(job.id))} title={t("job.retry")} aria-label={t("job.retry")}>
+            <RetryIcon />
+          </button>
+        )}
+        {job.status === "failed" && job.errorCode === "extractor_outdated" && (
+          <button
+            className="key"
+            onClick={() =>
+              run(
+                updateEngine().then(async (u) => {
+                  if (u.state === "failed") throw new Error(u.message ?? "update failed");
+                  await api.retryJob(job.id);
+                }),
+              )
+            }
+          >
+            {t("job.updateEngine")}
+          </button>
+        )}
+        {job.status === "done" && job.filePath && (
+          <>
+            <button className="key" onClick={() => run(api.openFile(job.id))}>
+              {t("job.open")}
+            </button>
+            <button className="key" onClick={() => run(api.revealInFolder(job.id))}>
+              {t("job.showInFolder")}
+            </button>
+          </>
+        )}
+        {(active || job.status === "queued" || job.status === "paused") && (
+          <button className="key key-icon" onClick={() => run(api.cancelJob(job.id))} title={t("job.cancel")} aria-label={t("job.cancel")}>
+            <StopIcon />
+          </button>
+        )}
+        {(job.status === "failed" || job.status === "canceled" || job.status === "done") && (
+          <button className="key key-icon" onClick={() => run(api.removeJob(job.id))} title={t("job.remove")} aria-label={t("job.remove")}>
+            <CloseIcon />
+          </button>
+        )}
+      </div>
 
       {job.status === "failed" && (
-        <div className="mt-2 text-sm text-red-700 dark:text-red-300">
-          <p>{t(`errors.${job.errorCode ?? "unknown"}`)}</p>
-          {job.errorCode === "extractor_outdated" && (
-            <button
-              className="mt-1 text-xs font-medium text-blue-600 hover:underline"
-              onClick={() =>
-                run(
-                  updateEngine().then(async (u) => {
-                    if (u.state === "failed") throw new Error(u.message ?? "update failed");
-                    await api.retryJob(job.id);
-                  }),
-                )
-              }
-            >
-              {t("job.updateEngine")}
-            </button>
-          )}
+        <p className="col-start-2 text-[13px] md:col-span-3">
+          {t(`errors.${job.errorCode ?? "unknown"}`)}
           {job.errorDetail && (
-            <p className="mt-1 break-words text-xs text-neutral-500" dir="ltr">
-              {job.errorDetail}
-            </p>
+            <span className="ms-2 text-xs text-[var(--engrave)]" dir="ltr" title={job.errorDetail}>
+              ({job.errorDetail})
+            </span>
           )}
-        </div>
+        </p>
       )}
+      {actionError && <p className="col-start-2 text-xs text-[var(--rec)] md:col-span-3">{actionError}</p>}
     </li>
   );
 }

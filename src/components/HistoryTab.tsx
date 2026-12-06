@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, type Job } from "@/lib/api";
 import { JobRow } from "@/components/JobRow";
-import { field, linkBtn } from "@/components/ui";
 
 /** Finished downloads (status done), newest first, straight from SQLite. */
 export function HistoryTab() {
@@ -36,17 +35,20 @@ export function HistoryTab() {
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-3">
-        <input
-          className={`${field} max-w-xs flex-1 py-1`}
-          placeholder={t("history.search")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      <div className="mb-2.5 flex items-center gap-3">
+        <label className="lcd flex w-72 items-center px-3 py-2">
+          <span className="sr-only">{t("history.search")}</span>
+          <input
+            className="lcd-input text-[14px]"
+            placeholder={t("history.search")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
         <span className="flex-1" />
         {jobs.length > 0 && (
           <button
-            className={`${linkBtn} text-xs`}
+            className="key"
             onClick={async () => {
               if (await ask(t("history.confirmClear"), { title: "IDM", kind: "warning" })) {
                 await api.clearHistory();
@@ -59,9 +61,9 @@ export function HistoryTab() {
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="mt-16 text-center text-sm text-neutral-500">{t("history.empty")}</p>
+        <div className="lcd mx-auto mt-14 max-w-md px-5 py-4 text-center text-sm">{t("history.empty")}</div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="flex flex-col gap-2.5">
           {shown.map((j) => (
             <JobRow key={j.id} job={j} />
           ))}

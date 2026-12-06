@@ -12,7 +12,11 @@
     "noFolder": "No folder selected",
     "presetTitle": "Quality for this download",
     "makeDefault": "Make default",
-    "readingHint": "Reading the link… big playlists can take up to a minute."
+    "readingHint": "Reading the link… big playlists can take up to a minute.",
+    "quality": "Quality",
+    "saveTo": "Save to",
+    "change": "Change",
+    "link": "Link"
   },
   "presets": {
     "best_compat": "Best (compatible MP4)",
@@ -33,7 +37,8 @@
     "cancel": "Cancel",
     "download": "Download",
     "downloadN": "Download {{count}}",
-    "already": "Already downloaded"
+    "already": "Already downloaded",
+    "selected": "{{count}} selected"
   },
   "queue": {
     "empty": "Paste a link above to start a download.",
@@ -61,7 +66,8 @@
     "remove": "Remove",
     "left": "{{time}} left",
     "alreadyDownloaded": "Already downloaded",
-    "updateEngine": "Update engine"
+    "updateEngine": "Update engine",
+    "playlistItem": "Playlist #{{n}}"
   },
   "errors": {
     "login_required": "This link needs a login. Import cookies for this site in Settings → Accounts, then retry.",
@@ -123,5 +129,26 @@
     "install": "Install and restart",
     "installing": "Installing…",
     "later": "Later"
+  },
+  "deck": {
+    "subtitle": "Video transfer deck",
+    "speed": "Speed",
+    "remaining": "Remaining",
+    "idle": "Idle"
+  },
+  "platforms": {
+    "youtube": "YouTube",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "tiktok": "TikTok",
+    "other": "Web"
+  },
+  "errorsShort": {
+    "login_required": "Login required",
+    "unavailable": "Unavailable",
+    "extractor_outdated": "Engine outdated",
+    "network": "Network error",
+    "disk": "Can't save",
+    "unknown": "Failed"
   }
 }

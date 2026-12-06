@@ -12,7 +12,11 @@
     "noFolder": "لم يتم اختيار مجلد",
     "presetTitle": "جودة هذا التنزيل",
     "makeDefault": "اجعلها الافتراضية",
-    "readingHint": "جارٍ قراءة الرابط… قد تستغرق قوائم التشغيل الكبيرة دقيقة."
+    "readingHint": "جارٍ قراءة الرابط… قد تستغرق قوائم التشغيل الكبيرة دقيقة.",
+    "quality": "الجودة",
+    "saveTo": "الحفظ في",
+    "change": "تغيير",
+    "link": "الرابط"
   },
   "presets": {
     "best_compat": "أفضل جودة متوافقة (MP4)",
@@ -37,7 +41,8 @@
     "cancel": "إلغاء",
     "download": "تنزيل",
     "downloadN": "تنزيل {{count}}",
-    "already": "تم تنزيله من قبل"
+    "already": "تم تنزيله من قبل",
+    "selected": "تم اختيار {{count}}"
   },
   "queue": {
     "empty": "الصق رابطًا في الأعلى لبدء التنزيل.",
@@ -65,7 +70,8 @@
     "remove": "إزالة",
     "left": "متبقٍ {{time}}",
     "alreadyDownloaded": "تم تنزيله من قبل",
-    "updateEngine": "تحديث المحرك"
+    "updateEngine": "تحديث المحرك",
+    "playlistItem": "قائمة التشغيل #{{n}}"
   },
   "errors": {
     "login_required": "هذا الرابط يحتاج إلى تسجيل الدخول. استورد ملف الكوكيز لهذا الموقع من الإعدادات ← الحسابات، ثم أعد المحاولة.",
@@ -127,5 +133,26 @@
     "install": "ثبّت وأعد التشغيل",
     "installing": "جارٍ التثبيت…",
     "later": "لاحقًا"
+  },
+  "deck": {
+    "subtitle": "جهاز نقل الفيديو",
+    "speed": "السرعة",
+    "remaining": "المتبقي",
+    "idle": "متوقف"
+  },
+  "platforms": {
+    "youtube": "يوتيوب",
+    "facebook": "فيسبوك",
+    "instagram": "إنستغرام",
+    "tiktok": "تيك توك",
+    "other": "ويب"
+  },
+  "errorsShort": {
+    "login_required": "يلزم تسجيل الدخول",
+    "unavailable": "غير متاح",
+    "extractor_outdated": "المحرك قديم",
+    "network": "خطأ في الشبكة",
+    "disk": "تعذّر الحفظ",
+    "unknown": "فشل"
   }
 }
